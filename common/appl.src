@@ -22,7 +22,7 @@ RCD(DEMO)
 	LDI(R0, R1)
 	ESC
 	BRK
-	
+
 BGN(FACTORIAL)
 
 	POP(R1)
@@ -36,7 +36,7 @@ _1	TST(R1)
 	BRI(_1)
 _2	PSH(R2)
 	RTN
-	
+
 END(FACTORIAL)
 
 END(DEMO)
