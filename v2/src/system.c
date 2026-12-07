@@ -80,7 +80,9 @@
 
 #include <stdio.h>
 #include <string.h>
+#ifndef CMN_NO_CLOCK
 #include <time.h>
+#endif
 #include "number.h"
 #include "vm.h"
 #include "system.h"
@@ -354,14 +356,19 @@ int cmn_print(CMN_VM *vm, const char *s, FILE *f)
 	return print(vm, s, f, 0);
 }
 
-/* The current time in UTC, ISO 8601, to the second */
+/* The current time in UTC, ISO 8601, to the second; all zeroes if the
+   time is not known, or if built with CMN_NO_CLOCK for targets without a
+   clock */
 static void timestamp(char *buf)
 {
+#ifndef CMN_NO_CLOCK
 	time_t t = time(0);
 	struct tm *tm = t == (time_t)-1 ? 0 : gmtime(&t);
 
-	if (!tm || strftime(buf, TIMESTAMP_LEN, "%Y-%m-%dT%H:%M:%SZ", tm) != TIMESTAMP_LEN - 1)
-		strcpy(buf, "0000-00-00T00:00:00Z");
+	if (tm && strftime(buf, TIMESTAMP_LEN, "%Y-%m-%dT%H:%M:%SZ", tm) == TIMESTAMP_LEN - 1)
+		return;
+#endif
+	strcpy(buf, "0000-00-00T00:00:00Z");
 }
 
 static int output(CMN_VM *vm, const char *s)

@@ -25,11 +25,33 @@ test: all $(BIN)/number_check
 	./$(BIN)/number_check
 	./tests/run.sh
 
+# Commander X16 build of the interpreter with cc65. Only cmn is built for
+# the X16: compile programs with bin/cmnc on the host, then copy the .cbc
+# files over, since byte code is portable.
+# cc65 tree with bin/, include/, lib/ and cfg/; override on the command
+# line, e.g. make cx16 CC65_HOME=/opt/cc65
+CC65_HOME	?= $(HOME)/Workspace/tools/cc65
+CL65		= CC65_HOME=$(CC65_HOME) $(CC65_HOME)/bin/cl65
+CX16		= -t cx16 -O
+
+cx16: $(BIN)/CMN.PRG
+
+$(BIN)/CMN.PRG: $(SRC)/cmn.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c $(SRC)/vm.h $(SRC)/system.h $(SRC)/number.h $(SRC)/opcodes.h | $(BIN)
+	$(CL65) $(CX16) -o $@ $(SRC)/cmn.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c
+
+# The same sources for cc65's 6502 simulator, to run the test suite on real
+# 6502 code: sim6502 has no clock, so log timestamps are all zeroes
+$(BIN)/cmn6502.prg: $(SRC)/cmn.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c $(SRC)/vm.h $(SRC)/system.h $(SRC)/number.h $(SRC)/opcodes.h | $(BIN)
+	$(CL65) -t sim6502 -O -DCMN_NO_CLOCK -o $@ $(SRC)/cmn.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c
+
+test6502: $(BIN)/cmnc $(BIN)/cmn6502.prg
+	CMN="$(CC65_HOME)/bin/sim65 $(BIN)/cmn6502.prg" ./tests/run.sh
+
 # Fail if any source uses types wider than 32 bits or floating point
 portable:
 	! grep -nE '\b(long long|int64_t|uint64_t|double|float)\b' $(SRC)/*.c $(SRC)/*.h
 
 clean:
-	rm -rf $(BIN) tests/*.cbc
+	rm -rf $(BIN) tests/*.cbc $(SRC)/*.o
 
-.PHONY: all test portable clean
+.PHONY: all test portable cx16 test6502 clean
