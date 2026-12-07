@@ -1,0 +1,9 @@
+RCD(T)
+	SET(R0, 0)
+	SET(R1, -1)
+	EXT(S3, 'FILL \eR0 \eR0 \eR1')	; #ExpectError data index out of range
+	ESC
+END(T)
+RDT(_)
+X	RES(10)
+END(_)

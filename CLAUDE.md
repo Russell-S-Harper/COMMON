@@ -29,7 +29,7 @@ Tests are `.cmn` programs whose comments carry directives: `; #Expect <line>` (e
 * Strings are read-only by design. They exist only in the string pool, as `EXT` arguments. Don't add instructions that write to strings or that address memory outside the data cells.
 * `src/opcodes.h` is shared by the compiler and the interpreter: the encodings, the flags and the `.cbc` header layout. Change both sides together and update `v2/README.md`.
 * `src/vm.c` has no I/O. All I/O goes through system functions (`src/system.c`, installed into `vm->fn[]`). `src/cmn.c` is the hosted front end.
-* Each slot (`S0` input, `S1` output, `S2` math) is a category, and the string names the operation. Every system function must also accept `vm == 0` and then only check its string, with no side effects. `cmnc` links `system.c` and calls the function that way to validate each `EXT` at compile time.
+* Each slot (`S0` input, `S1` output, `S2` math, `S3` data cells) is a category, and the string names the operation. Every system function must also accept `vm == 0` and then only check its string, with no side effects. `cmnc` links `system.c` and calls the function that way to validate each `EXT` at compile time. S2 and S3 share `operation()`, which parses `NAME[.p] \eRa \eRb ...` against a table.
 
 ## v2 architecture
 

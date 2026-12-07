@@ -1,0 +1,4 @@
+RCD(T)
+	EXT(S3, 'MOVE \eR0 \eR1 \eR2')	; #CompileError unknown operation in string for S3
+	ESC
+END(T)

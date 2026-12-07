@@ -39,6 +39,21 @@
 		CEIL[.p] \eRr \eRa	round toward plus infinity
 		ROUND[.p] \eRr \eRa	round to nearest, halfway cases to even
 		FRAC \eRr \eRa		fractional part, Ra - INT(Ra)
+
+	S3	data cells: an operation name, then three \eRn references.
+		Indices and counts are int() of the register. A range must lie
+		inside the data, or it is a run-time error; a count of zero
+		does nothing.
+
+		COPY \eRt \eRf \eRn	copy Rn cells from index Rf to index Rt;
+					overlapping ranges are copied correctly
+		FILL \eRt \eRv \eRn	set Rn cells from index Rt to Rv
+		SUM \eRr \eRf \eRn	Rr <- sum of Rn cells from index Rf;
+					clears O and U, or sets O and stores the
+					invalid value on overflow; an invalid cell
+					is a run-time error
+
+		COPY and FILL leave the flags unchanged.
 */
 
 #include <stdio.h>
@@ -253,69 +268,78 @@ static int output(CMN_VM *vm, const char *s)
 	return CMN_CONTINUE;
 }
 
-/* Math operations: name, whether it takes .places, rounding mode */
-#define OP_SQRT		-1
-#define OP_FRAC		-2
-
-static const struct {
+/* Operations named in S2 and S3 strings */
+typedef struct {
 	const char *name;
-	int places, mode;
-} operations[] = {
-	{"SQRT", 0, OP_SQRT},
-	{"FRAC", 0, OP_FRAC},
-	{"INT", 1, ROUND_TRUNC},
-	{"FLOOR", 1, ROUND_FLOOR},
-	{"CEIL", 1, ROUND_CEIL},
-	{"ROUND", 1, ROUND_EVEN},
-	{0, 0, 0}
-};
+	int places;	/* whether .places is allowed */
+	int args;	/* number of \eRn references */
+	int code;
+} OPERATION;
 
-static int math(CMN_VM *vm, const char *s)
+/* Parse "NAME[.p] \eRa \eRb ...", setting *op, *places and regs */
+static int operation(const char *s, const OPERATION *table, const OPERATION **op,
+	int *places, uint8_t *regs)
 {
 	const char *name = s;
 	size_t len;
-	int i, places = 0, st;
-	uint8_t r, a;
-	int32_t v;
+	int i, st;
 
 	while (*s >= 'A' && *s <= 'Z')
 		++s;
 	len = (size_t)(s - name);
-	for (i = 0; operations[i].name; ++i)
-		if (strlen(operations[i].name) == len && !strncmp(operations[i].name, name, len))
+	for (*op = table; (*op)->name; ++*op)
+		if (strlen((*op)->name) == len && !strncmp((*op)->name, name, len))
 			break;
-	if (!operations[i].name)
+	if (!(*op)->name)
 		return CMN_E_BAD_OPERATION;
+	*places = 0;
 	if (*s == '.') {
-		if (!operations[i].places || s[1] < '0' || s[1] > '3')
+		if (!(*op)->places || s[1] < '0' || s[1] > '3')
 			return CMN_E_BAD_FORMAT;
-		places = s[1] - '0';
+		*places = s[1] - '0';
 		s += 2;
 	}
-	if (*s++ != ' ')
-		return CMN_E_BAD_FORMAT;
-	while (*s == ' ')
-		++s;
-	if ((st = plain(&s, 'R', &r)) != 0)
-		return st;
-	if (*s++ != ' ')
-		return CMN_E_BAD_FORMAT;
-	while (*s == ' ')
-		++s;
-	if ((st = plain(&s, 'R', &a)) != 0)
-		return st;
-	if (*s)
-		return CMN_E_BAD_FORMAT;
-	if (!vm)
-		return CMN_CONTINUE;
+	for (i = 0; i < (*op)->args; ++i) {
+		if (*s++ != ' ')
+			return CMN_E_BAD_FORMAT;
+		while (*s == ' ')
+			++s;
+		if ((st = plain(&s, 'R', &regs[i])) != 0)
+			return st;
+	}
+	return *s ? CMN_E_BAD_FORMAT : CMN_CONTINUE;
+}
 
-	v = vm->r[a];
+#define OP_SQRT		-1
+#define OP_FRAC		-2
+
+static const OPERATION math_operations[] = {
+	{"SQRT", 0, 2, OP_SQRT},
+	{"FRAC", 0, 2, OP_FRAC},
+	{"INT", 1, 2, ROUND_TRUNC},
+	{"FLOOR", 1, 2, ROUND_FLOOR},
+	{"CEIL", 1, 2, ROUND_CEIL},
+	{"ROUND", 1, 2, ROUND_EVEN},
+	{0, 0, 0, 0}
+};
+
+static int math(CMN_VM *vm, const char *s)
+{
+	const OPERATION *op;
+	uint8_t regs[2];
+	int places, st;
+	int32_t v;
+
+	if ((st = operation(s, math_operations, &op, &places, regs)) != 0 || !vm)
+		return st;
+
+	v = vm->r[regs[1]];
 	if (v == CMN_INVALID)
 		return CMN_E_INVALID_OPERAND;
-	switch (operations[i].mode) {
-		case OP_SQRT: st = cmn_sqrt(v, &vm->r[r]); break;
-		case OP_FRAC: st = cmn_mod(v, CMN_SCALE, &vm->r[r]); break;
-		default: st = cmn_round(v, places, operations[i].mode, &vm->r[r]); break;
+	switch (op->code) {
+		case OP_SQRT: st = cmn_sqrt(v, &vm->r[regs[0]]); break;
+		case OP_FRAC: st = cmn_mod(v, CMN_SCALE, &vm->r[regs[0]]); break;
+		default: st = cmn_round(v, places, op->code, &vm->r[regs[0]]); break;
 	}
 	clear_flags(vm);
 	if (st != NUM_OK)
@@ -323,7 +347,80 @@ static int math(CMN_VM *vm, const char *s)
 	return CMN_CONTINUE;
 }
 
-const CMN_FUNCTION cmn_functions[CMN_FUNCTIONS] = {input, output, math};
+#define OP_COPY		0
+#define OP_FILL		1
+#define OP_SUM		2
+
+static const OPERATION data_operations[] = {
+	{"COPY", 0, 3, OP_COPY},
+	{"FILL", 0, 3, OP_FILL},
+	{"SUM", 0, 3, OP_SUM},
+	{0, 0, 0, 0}
+};
+
+/* Convert a start index and count to a range of cells, which must lie
+   inside the data; a count of zero is allowed anywhere up to the end */
+static int range(CMN_VM *vm, int32_t start, int32_t count, uint16_t *first, uint16_t *n)
+{
+	if (start == CMN_INVALID || count == CMN_INVALID)
+		return CMN_E_INVALID_OPERAND;
+	start /= CMN_SCALE;
+	count /= CMN_SCALE;
+	if (start < 0 || count < 0 || start > (int32_t)vm->data_len
+			|| count > (int32_t)vm->data_len - start)
+		return CMN_E_DATA_RANGE;
+	*first = (uint16_t)start;
+	*n = (uint16_t)count;
+	return CMN_CONTINUE;
+}
+
+static int data(CMN_VM *vm, const char *s)
+{
+	const OPERATION *op;
+	uint8_t regs[3];
+	uint16_t to, from, n, i;
+	int places, st;
+	int32_t sum, v;
+
+	if ((st = operation(s, data_operations, &op, &places, regs)) != 0 || !vm)
+		return st;
+
+	switch (op->code) {
+		case OP_COPY:
+			if ((st = range(vm, vm->r[regs[0]], vm->r[regs[2]], &to, &n)) != 0
+					|| (st = range(vm, vm->r[regs[1]], vm->r[regs[2]], &from, &n)) != 0)
+				return st;
+			if (n)
+				memmove(vm->data + to, vm->data + from, (size_t)n * sizeof(int32_t));
+			break;
+		case OP_FILL:
+			if ((st = range(vm, vm->r[regs[0]], vm->r[regs[2]], &to, &n)) != 0)
+				return st;
+			v = vm->r[regs[1]];
+			for (i = 0; i < n; ++i)
+				vm->data[to + i] = v;
+			break;
+		case OP_SUM:
+			if ((st = range(vm, vm->r[regs[1]], vm->r[regs[2]], &from, &n)) != 0)
+				return st;
+			sum = 0;
+			st = NUM_OK;
+			for (i = 0; i < n && st == NUM_OK; ++i) {
+				v = vm->data[from + i];
+				if (v == CMN_INVALID)
+					return CMN_E_INVALID_OPERAND;
+				st = cmn_add(sum, v, &sum);
+			}
+			vm->r[regs[0]] = sum;
+			clear_flags(vm);
+			if (st != NUM_OK)
+				vm->f |= F_O;
+			break;
+	}
+	return CMN_CONTINUE;
+}
+
+const CMN_FUNCTION cmn_functions[CMN_FUNCTIONS] = {input, output, math, data};
 
 void cmn_system(CMN_VM *vm)
 {

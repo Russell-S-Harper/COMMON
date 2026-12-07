@@ -1,0 +1,13 @@
+RCD(T)
+	SET(R0, 2147483.647)
+	INR(R0)
+	SET(R1, 3)
+	SVI(R1, R0)
+	SET(R2, 0)
+	SET(R3, 10)
+	EXT(S3, 'SUM \eR4 \eR2 \eR3')	; #ExpectError invalid operand
+	ESC
+END(T)
+RDT(_)
+X	RES(10)
+END(_)
