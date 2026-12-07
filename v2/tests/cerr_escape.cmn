@@ -1,0 +1,3 @@
+RCD(T)
+	EXT(S1, 'value \e0')		; #CompileError \e must be followed by a format letter and a register digit
+END(T)

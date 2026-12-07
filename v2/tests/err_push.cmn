@@ -1,0 +1,4 @@
+RCD(T)
+_1	PSH(R0)				; #ExpectError register stack overflow
+	BRI(_1)
+END(T)

@@ -1,0 +1,3 @@
+RCD(T)
+	DEF(X, 1)			; #CompileError DEF must be inside RDT
+END(T)

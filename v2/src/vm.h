@@ -1,0 +1,72 @@
+#ifndef VM_H
+#define VM_H
+
+#include <stdint.h>
+#include "opcodes.h"
+
+/* Sizes can be overridden at compile time to suit the target */
+#ifndef CMN_STACK
+#define CMN_STACK	256	/* register stack, in numbers */
+#endif
+#ifndef CMN_CALLS
+#define CMN_CALLS	64	/* subroutine nesting depth */
+#endif
+
+/* Results of cmn_load, cmn_step and cmn_run, and of system functions */
+#define CMN_CONTINUE		0
+#define CMN_HALT		1
+#define CMN_E_BAD_FILE		2
+#define CMN_E_NO_MEMORY		3
+#define CMN_E_PC_RANGE		4
+#define CMN_E_BAD_REGISTER	5
+#define CMN_E_STACK_OVERFLOW	6
+#define CMN_E_STACK_UNDERFLOW	7
+#define CMN_E_CALL_OVERFLOW	8
+#define CMN_E_CALL_UNDERFLOW	9
+#define CMN_E_DIVIDE_BY_ZERO	10
+#define CMN_E_INVALID_OPERAND	11
+#define CMN_E_DATA_RANGE	12
+#define CMN_E_STRING_RANGE	13
+#define CMN_E_NO_FUNCTION	14
+#define CMN_E_BAD_FORMAT	15
+#define CMN_E_IO		16
+
+typedef struct CMN_VM CMN_VM;
+
+/* A system or user function: s is its NUL terminated string argument */
+typedef int (*CMN_FUNCTION)(CMN_VM *vm, const char *s);
+
+struct CMN_VM {
+	const uint8_t *code;
+	uint16_t code_len;
+	int32_t *data;
+	uint16_t data_len;
+	const char *strings;
+	uint16_t strings_len;
+
+	int32_t r[CMN_REGISTERS];
+	int32_t rs[CMN_STACK];
+	uint16_t rsi;
+	uint16_t cs[CMN_CALLS];
+	uint16_t csi;
+	uint16_t pc;
+	uint8_t f;
+
+	CMN_FUNCTION fn[CMN_FUNCTIONS];
+};
+
+/* Prepare vm from a byte code image; the image must outlive the vm.
+   Allocates the data cells; release them with cmn_unload. */
+int cmn_load(CMN_VM *vm, const uint8_t *image, uint32_t size);
+void cmn_unload(CMN_VM *vm);
+
+/* Execute one instruction, or run until halt or error */
+int cmn_step(CMN_VM *vm);
+int cmn_run(CMN_VM *vm);
+
+const char *cmn_error(int status);
+
+/* Install the standard system functions */
+void cmn_system(CMN_VM *vm);
+
+#endif /* VM_H */

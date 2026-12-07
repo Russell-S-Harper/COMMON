@@ -1,0 +1,56 @@
+; CMR sets E/G/L, TST sets Z/P/N, each leaves the other's flags alone
+
+RCD(BRANCHES)
+
+	; sum 1 to 10 counting up with CMR
+	SET(R0, 0)
+	SET(R1, 1)
+	SET(R2, 10)
+_1	ADD(R0, R0, R1)
+	INR(R1)
+	CMR(R1, R2)
+	BRG(_2)
+	BRI(_1)
+_2	EXT(S1, 'sum \eD0\n')				; #Expect sum 55.000
+
+	; count down with TST
+	SET(R0, 3)
+	SET(R1, 0)
+_3	TST(R0)
+	BRZ(_4)
+	BRN(_4)
+	INR(R1)
+	DCR(R0)
+	BRP(_3)
+_4	EXT(S1, 'count \eD1\n')			; #Expect count 3.000
+
+	SET(R0, -1)
+	SET(R1, -1)
+	CMR(R0, R1)
+	TST(R0)
+	BRE(_5)
+	EXT(S1, 'TST changed CMR flags\n')
+_5	BRN(_6)
+	EXT(S1, 'missed negative\n')
+_6	BRG(_7)
+	BRL(_7)
+	EXT(S1, 'equal and negative\n')		; #Expect equal and negative
+	BRS(SUB1)				; #Expect in SUB1
+						; #Expect in SUB2
+	EXT(S1, 'back\n')				; #Expect back
+	ESC
+_7	EXT(S1, 'wrong branch\n')
+	ESC
+
+BGN(SUB1)
+	EXT(S1, 'in SUB1\n')
+	BRS(SUB2)
+	RTN
+END(SUB1)
+
+BGN(SUB2)
+	EXT(S1, 'in SUB2\n')
+	RTN
+END(SUB2)
+
+END(BRANCHES)

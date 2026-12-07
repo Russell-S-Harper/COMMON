@@ -1,0 +1,3 @@
+RCD(T)
+	SET(R10, 1)			; #CompileError expected a register R0-R9
+END(T)

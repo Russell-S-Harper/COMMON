@@ -1,0 +1,9 @@
+; local labels (starting with _) are not visible from a sibling block
+RCD(T)
+BGN(A)
+_1	ESC
+END(A)
+BGN(B)
+	BRI(_1)				; #CompileError '_1' is not defined
+END(B)
+END(T)

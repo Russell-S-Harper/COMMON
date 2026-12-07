@@ -1,0 +1,6 @@
+RCD(T)
+	BRI(X)				; #CompileError 'X' is not a code label
+END(T)
+RDT(_)
+	DEF(X, 1)
+END(_)

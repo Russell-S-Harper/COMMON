@@ -1,0 +1,4 @@
+RCD(T)
+A	ESC
+A	ESC				; #CompileError 'A' is already defined
+END(T)
