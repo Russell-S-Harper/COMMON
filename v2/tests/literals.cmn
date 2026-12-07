@@ -6,7 +6,7 @@ RCD(LITERALS)
 	LDD(R1, HEX)
 	LDD(R2, OCT)
 	LDD(R3, BIN)
-	EXT(S1, 'same \eD0 \eD1 \eD2 \eD3\n')		; #Expect same 1000.250 1000.250 1000.250 1000.250
+	EXT(S1, 'CON same \eD0 \eD1 \eD2 \eD3\n')		; #Expect same 1000.250 1000.250 1000.250 1000.250
 	SET(R0, 1.0005)
 	SET(R1, -1.0005)
 	SET(R2, 1.0004999)
@@ -17,13 +17,13 @@ RCD(LITERALS)
 	SET(R7, $FF)
 	SET(R8, -%101)
 	SET(R9, 0.1)
-	EXT(S1, 'round \eD0 \eD1 \eD2 \eD3 \eD4\n')	; #Expect round 1.001 -1.001 1.000 0.000 0.002
-	EXT(S1, 'bases \eD5 \eD6 \eD7 \eD8 \eD9\n')	; #Expect bases 0.500 0.500 255.000 -5.000 0.100
+	EXT(S1, 'CON round \eD0 \eD1 \eD2 \eD3 \eD4\n')	; #Expect round 1.001 -1.001 1.000 0.000 0.002
+	EXT(S1, 'CON bases \eD5 \eD6 \eD7 \eD8 \eD9\n')	; #Expect bases 0.500 0.500 255.000 -5.000 0.100
 	SET(R0, 2147483.647)
 	SET(R1, -2147483.647)
 	SET(R2, 0)
 	SET(R3, -0.001)
-	EXT(S1, 'limits \eD0 \eD1 \eD2 \eD3\n')	; #Expect limits 2147483.647 -2147483.647 0.000 -0.001
+	EXT(S1, 'CON limits \eD0 \eD1 \eD2 \eD3\n')	; #Expect limits 2147483.647 -2147483.647 0.000 -0.001
 	ESC
 
 END(LITERALS)

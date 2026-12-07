@@ -1,4 +1,4 @@
 RCD(T)
-	EXT(S0, 'x \e.2D0')	; #CompileError bad format in string for S0
+	EXT(S0, 'CON x \e.2D0')	; #CompileError bad format in string for S0
 	ESC
 END(T)

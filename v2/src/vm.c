@@ -314,7 +314,9 @@ static const char *const messages[] = {
 	"bad format in string",
 	"input/output error",
 	"unknown operation in string",
-	"abort"
+	"abort",
+	"cannot open data file",
+	"cannot open log file"
 };
 
 const char *cmn_error(int status)

@@ -1,0 +1,4 @@
+RCD(T)
+	EXT(S0, 'KEY \eD0')	; #CompileError unknown operation in string for S0
+	ESC
+END(T)

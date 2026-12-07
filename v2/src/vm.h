@@ -32,6 +32,8 @@
 #define CMN_E_IO		16
 #define CMN_E_BAD_OPERATION	17
 #define CMN_ABORT		18	/* stopped by S9 ABORT, see message */
+#define CMN_E_DATA_FILE		19
+#define CMN_E_LOG_FILE		20
 
 typedef struct CMN_VM CMN_VM;
 

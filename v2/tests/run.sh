@@ -9,6 +9,10 @@
 #   ; #CompileError text  compiling must fail with text in its messages
 #   ; #Input text         a line given to the program's input, in order;
 #                         with none, the input is empty
+#   ; #Data text          a line of the data file (S0 DAT), in order;
+#                         with none, there is no data file
+#   ; #ExpectLog text     a log entry (S1 LOG), in order, after its
+#                         timestamp; with none, there must be no log
 #
 # With neither #ExpectError nor #ExpectAbort, the run must stop normally
 # (ESC, exit status 0).
@@ -30,6 +34,8 @@ for src in "$@"; do
 	compile_error=$(sed -n 's/.*#CompileError \(.*\)$/\1/p' "$src")
 	inputs=$(grep -c '#Input' "$src")
 	input=$(sed -n 's/.*#Input\( \(.*\)\)\{0,1\}$/\2/p' "$src")
+	datas=$(grep -c '#Data' "$src")
+	expect_log=$(sed -n 's/.*#ExpectLog \(.*\)$/\1/p' "$src")
 	problem=""
 
 	messages=$($CMNC -o "$cbc" "$src" 2>&1)
@@ -45,16 +51,38 @@ $messages"
 		problem="compile failed:
 $messages"
 	else
+		rm -f "$cbc.log" "$cbc.dat"
+		if [ "$datas" -gt 0 ]; then
+			sed -n 's/.*#Data\( \(.*\)\)\{0,1\}$/\2/p' "$src" > "$cbc.dat"
+		fi
 		if [ "$inputs" -gt 0 ]; then
-			actual=$(printf '%s\n' "$input" | $CMN "$cbc" 2>"$cbc.err")
+			actual=$(printf '%s\n' "$input" | $CMN -l "$cbc.log" -d "$cbc.dat" "$cbc" 2>"$cbc.err")
 		else
-			actual=$($CMN "$cbc" 2>"$cbc.err" </dev/null)
+			actual=$($CMN -l "$cbc.log" -d "$cbc.dat" "$cbc" 2>"$cbc.err" </dev/null)
 		fi
 		status=$?
 		errors=$(cat "$cbc.err")
-		rm -f "$cbc.err"
+		if [ -f "$cbc.log" ]; then
+			# every entry starts with a UTC ISO 8601 timestamp and a space
+			bad=$(grep -cvE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z ' "$cbc.log")
+			log=$(sed 's/^[^ ]* //' "$cbc.log")
+			if [ "$bad" -ne 0 ]; then
+				problem="log entries without a timestamp:
+$(cat "$cbc.log")"
+			elif [ "$log" != "$expect_log" ]; then
+				problem="log differs
+--- expected
+$expect_log
+--- actual
+$log"
+			fi
+		elif [ -n "$expect_log" ]; then
+			problem="no log written"
+		fi
+		rm -f "$cbc.err" "$cbc.log" "$cbc.dat"
 		if [ "$actual" != "$expect" ]; then
-			problem="output differs
+			problem="${problem:+$problem
+}output differs
 --- expected
 $expect
 --- actual

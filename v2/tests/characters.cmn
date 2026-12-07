@@ -8,7 +8,7 @@ RCD(CHARACTERS)
 	SET(R3, $1F600)
 	SET(R4, 65.9)
 	SET(R5, 9)
-	EXT(S1, '\eC0 \eC1 \eC2 \eC3 \eC4\eC5|\n')	; #Expect A é € 😀 A	|
+	EXT(S1, 'CON \eC0 \eC1 \eC2 \eC3 \eC4\eC5|\n')	; #Expect A é € 😀 A	|
 
 	; replaced by U+FFFD: bell, DEL, C1 control, surrogate, too large, negative, invalid
 	SET(R0, 7)
@@ -20,15 +20,15 @@ RCD(CHARACTERS)
 	SET(R6, 2147483.647)
 	INR(R6)
 	SET(R7, 27)
-	EXT(S1, '\eC0\eC1\eC2\eC3\eC4\eC5\eC6\eC7\n')	; #Expect ��������
+	EXT(S1, 'CON \eC0\eC1\eC2\eC3\eC4\eC5\eC6\eC7\n')	; #Expect ��������
 
 	; width counts characters, not bytes
 	SET(R0, 65)
 	SET(R1, $1F600)
-	EXT(S1, '[\e3C0][\e3C1][\e1C1]\n')		; #Expect [  A][  😀][😀]
+	EXT(S1, 'CON [\e3C0][\e3C1][\e1C1]\n')		; #Expect [  A][  😀][😀]
 
 	; UTF-8 in string literals passes through
-	EXT(S1, 'café √5\n')				; #Expect café √5
+	EXT(S1, 'CON café √5\n')				; #Expect café √5
 	ESC
 
 END(CHARACTERS)

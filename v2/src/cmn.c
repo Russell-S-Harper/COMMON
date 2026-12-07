@@ -1,10 +1,12 @@
 /*
 	cmn: load and run a COMMON byte code file.
 
-	usage: cmn [-t] file.cbc
+	usage: cmn [-t] [-l log] [-d data] file.cbc
 
 	-t	trace: after each instruction, print the program counter, flags,
 		stack depths, and registers to stderr
+	-l	log file for S1 LOG, default common.log
+	-d	data file for S0 DAT, default common.dat
 
 	Exit status: 0 after ESC, 1 for usage or file problems, 2 for a
 	run-time error, 3 after S9 ABORT. Errors and abort messages are
@@ -67,16 +69,25 @@ int main(int argc, char **argv)
 	uint8_t *image;
 	uint32_t size;
 	uint16_t pc;
-	int tracing = 0, s;
-	const char *name;
+	int tracing = 0, s, i;
+	const char *name, *log = 0, *data = 0;
 
-	if (argc == 3 && !strcmp(argv[1], "-t"))
-		tracing = 1;
-	else if (argc != 2) {
-		fprintf(stderr, "usage: %s [-t] file.cbc\n", argv[0]);
+	for (i = 1; i < argc - 1; ++i) {
+		if (!strcmp(argv[i], "-t"))
+			tracing = 1;
+		else if (!strcmp(argv[i], "-l") && i + 2 < argc)
+			log = argv[++i];
+		else if (!strcmp(argv[i], "-d") && i + 2 < argc)
+			data = argv[++i];
+		else
+			break;
+	}
+	if (i != argc - 1 || argv[i][0] == '-') {
+		fprintf(stderr, "usage: %s [-t] [-l log] [-d data] file.cbc\n", argv[0]);
 		return 1;
 	}
-	name = argv[argc - 1];
+	name = argv[i];
+	cmn_files(log, data);
 
 	image = read_file(name, &size);
 	if (!image) {
@@ -110,6 +121,7 @@ int main(int argc, char **argv)
 		fprintf(stderr, "%s: error at %04X: %s\n", name, pc, cmn_error(s));
 	}
 
+	cmn_close_files();
 	cmn_unload(vm);
 	free(vm);
 	free(image);

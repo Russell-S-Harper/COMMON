@@ -15,7 +15,7 @@ A rewrite of v1 in portable C. Like v1, it is a small interpreted byte-code lang
     make clean
 
     bin/cmnc [-l] [-o out.cbc] prog.cmn     # -l prints a listing
-    bin/cmn [-t] prog.cbc                   # -t traces registers to stderr
+    bin/cmn [-t] [-l log] [-d data] prog.cbc   # -t traces registers to stderr
     tests/run.sh tests/demo.cmn             # run selected tests
 
 `cmn` exits with status 0 after `ESC`, 1 for usage or file problems, 2 for a run-time error, and 3 after `S9 ABORT`. Errors and abort messages are reported on stderr with the program counter.
@@ -48,7 +48,7 @@ These are the same as v1 (see `src/opcodes.h` for the encodings), with these cha
             SET(R0, 1.5)
             LDD(R1, RATE)
             MUL(R2, R0, R1)
-            EXT(S1, 'total \eD2\n')
+            EXT(S1, 'CON total \eD2\n')
             BRS(HELPER)
             ESC
     BGN(HELPER)                     ; nested block: a scope for _ labels
@@ -78,11 +78,11 @@ These are the same as v1 (see `src/opcodes.h` for the encodings), with these cha
   * These are compile errors: overflow, division by zero, a nonzero result that rounds to zero, and an `LDD`/`SVD` index outside the data.
 * `EQU` and `RES` allow only numbers and constants defined earlier. `SET`, `DEF` and `LDD`/`SVD` also allow data labels, which stand for their cell index. For example, `LDD(R0, BUF + 2)` reads the third cell of `BUF`.
 * String escapes are `\n`, `\t`, `\r`, `\\`, `\'`, `\"` and `\e`.
-* Test directives in comments are read by `tests/run.sh`: `#Expect line`, `#ExpectError text`, `#ExpectAbort text`, `#CompileError text` and `#Input line`.
+* Test directives in comments are read by `tests/run.sh`: `#Expect line`, `#ExpectError text`, `#ExpectAbort text`, `#CompileError text`, `#Input line`, `#Data line` and `#ExpectLog entry`.
 
 ## Strings and system functions
 
-Strings are deliberately read-only. No instruction can write to them, and they can be used only as the argument of `EXT`. Each system slot is a category. A function's string holds the operation or text, plus register references:
+Strings are deliberately read-only. No instruction can write to them, and they can be used only as the argument of `EXT`. Each system slot is a category. Every function's string starts with an operation name, and then holds text or arguments with register references:
 
     \e [,] [width] [.places] letter digit
 
@@ -91,20 +91,35 @@ Strings are deliberately read-only. No instruction can write to them, and they c
 ### S0: input
 
 ```
-EXT(S0, 'Width and height? \eD0 \eD1')
+EXT(S0, 'CON Width and height? \eD0 \eD1')   ; from the console, with a prompt
+EXT(S0, 'DAT \eD0 \eD1')                     ; from the data file
 ```
 
-- The text before the first reference is the prompt. After the first reference, only plain `\eDn` references and spaces are allowed.
+| Operation | Reads from |
+|---|---|
+| `CON [prompt] \eDn ...` | The console. Text before the first reference is a prompt. |
+| `DAT \eDn ...` | The data file, `common.dat` unless `cmn -d` sets another. It is opened on first use, and can't have a prompt. |
+
+- After the prompt, if any, only plain `\eDn` references and spaces are allowed.
 - One line is read per call. The numbers on it can be separated by spaces, tabs or commas, and use the same forms as source literals.
 - On success, O and U are cleared and the registers are set in order.
 - U is set at end of input. O is set if the line doesn't hold exactly one valid number per reference, including a number out of range or a line longer than 127 characters.
 - On failure, no register changes.
+- A data file that can't be opened is a run-time error.
 
 ### S1: output
 
 ```
-EXT(S1, 'Total: \e,12.2D0 \eC1\n')
+EXT(S1, 'CON Total: \e,12.2D0 \eC1\n')   ; to the console
+EXT(S1, 'LOG total \e,.2D0')             ; 2026-12-07T21:15:04Z total 1,265.00
 ```
+
+| Operation | Writes to |
+|---|---|
+| `CON text` | The console |
+| `LOG text` | One entry in the log file, `common.log` unless `cmn -l` sets another. Each entry is a UTC timestamp (ISO 8601, to the second), a space, the text and a newline. The file is opened on first use and appended to, and each entry is flushed. |
+
+A log entry is always a single line. The compiler rejects `\n` and `\r` in `LOG` text, and `\eC` prints U+FFFD for them. A log file that can't be opened is a run-time error.
 
 | Reference | Output |
 |---|---|

@@ -1,0 +1,30 @@
+; S0 DAT reads the data file a line at a time; S1 LOG writes timestamped entries
+
+RCD(T)
+
+	SET(R9, 0)
+_1	EXT(S0, 'DAT \eD0 \eD1')
+	BRU(_3)
+	BRO(_2)
+	MUL(R2, R0, R1)
+	ADD(R9, R9, R2)
+	EXT(S1, 'LOG item \eD0 x \eD1 = \e,.2D2')
+	BRI(_1)
+_2	EXT(S1, 'LOG skipped a bad line')
+	BRI(_1)
+_3	EXT(S1, 'CON total \e,.2D9\n')
+	EXT(S1, 'LOG total \e,.2D9')
+	ESC
+
+END(T)
+
+; #Data 2, 3.5
+; #Data oops
+; #Data 1000  1.25
+; #Data   $10,0.5
+; #Expect total 1,265.00
+; #ExpectLog item 2.000 x 3.500 = 7.00
+; #ExpectLog skipped a bad line
+; #ExpectLog item 1000.000 x 1.250 = 1,250.00
+; #ExpectLog item 16.000 x 0.500 = 8.00
+; #ExpectLog total 1,265.00

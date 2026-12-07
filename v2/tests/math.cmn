@@ -16,17 +16,17 @@ RCD(MATH)
 	EXT(S2, 'SQRT  \eR6  \eR1')
 	SET(R1, 1000000)
 	EXT(S2, 'SQRT \eR7 \eR1')
-	EXT(S1, 'sqrt \eD0 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7\n')	; #Expect sqrt 1.414 2.236 0.032 1465.430 0.000 0.500 1000.000
+	EXT(S1, 'CON sqrt \eD0 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7\n')	; #Expect sqrt 1.414 2.236 0.032 1465.430 0.000 0.500 1000.000
 
 	SET(R1, -4)
 	EXT(S2, 'SQRT \eR0 \eR1')
 	BRO(_1)
-	EXT(S1, 'missed O\n')
-_1	EXT(S1, 'sqrt negative \eD0\n')			; #Expect sqrt negative ?
+	EXT(S1, 'CON missed O\n')
+_1	EXT(S1, 'CON sqrt negative \eD0\n')			; #Expect sqrt negative ?
 	SET(R1, 4)
 	EXT(S2, 'SQRT \eR0 \eR1')
 	BRO(_2)
-	EXT(S1, 'cleared \eD0\n')			; #Expect cleared 2.000
+	EXT(S1, 'CON cleared \eD0\n')			; #Expect cleared 2.000
 _2
 
 	SET(R1, 2.5)
@@ -37,17 +37,17 @@ _2
 	EXT(S2, 'INT \eR6 \eR2')
 	EXT(S2, 'INT \eR7 \eR3')
 	EXT(S2, 'INT \eR8 \eR4')
-	EXT(S1, 'int \e.0D5 \e.0D6 \e.0D7 \e.0D8\n')		; #Expect int 2 -2 2 -2
+	EXT(S1, 'CON int \e.0D5 \e.0D6 \e.0D7 \e.0D8\n')		; #Expect int 2 -2 2 -2
 	EXT(S2, 'FLOOR \eR5 \eR1')
 	EXT(S2, 'FLOOR \eR6 \eR2')
 	EXT(S2, 'FLOOR \eR7 \eR3')
 	EXT(S2, 'FLOOR \eR8 \eR4')
-	EXT(S1, 'floor \e.0D5 \e.0D6 \e.0D7 \e.0D8\n')	; #Expect floor 2 -3 2 -3
+	EXT(S1, 'CON floor \e.0D5 \e.0D6 \e.0D7 \e.0D8\n')	; #Expect floor 2 -3 2 -3
 	EXT(S2, 'CEIL \eR5 \eR1')
 	EXT(S2, 'CEIL \eR6 \eR2')
 	EXT(S2, 'CEIL \eR7 \eR3')
 	EXT(S2, 'CEIL \eR8 \eR4')
-	EXT(S1, 'ceil \e.0D5 \e.0D6 \e.0D7 \e.0D8\n')		; #Expect ceil 3 -2 3 -2
+	EXT(S1, 'CON ceil \e.0D5 \e.0D6 \e.0D7 \e.0D8\n')		; #Expect ceil 3 -2 3 -2
 	SET(R0, 3.5)
 	SET(R9, -3.5)
 	EXT(S2, 'ROUND \eR5 \eR1')
@@ -55,7 +55,7 @@ _2
 	EXT(S2, 'ROUND \eR7 \eR0')
 	EXT(S2, 'ROUND \eR8 \eR9')
 	EXT(S2, 'ROUND \eR0 \eR3')
-	EXT(S1, 'round \e.0D5 \e.0D6 \e.0D7 \e.0D8 \e.0D0\n')	; #Expect round 2 -2 4 -4 3
+	EXT(S1, 'CON round \e.0D5 \e.0D6 \e.0D7 \e.0D8 \e.0D0\n')	; #Expect round 2 -2 4 -4 3
 
 	SET(R1, 2.565)
 	SET(R2, 2.575)
@@ -68,11 +68,11 @@ _2
 	EXT(S2, 'FLOOR.1 \eR8 \eR0')
 	SET(R0, 2.561)
 	EXT(S2, 'CEIL.2 \eR9 \eR0')
-	EXT(S1, 'places \eD4 \eD5 \eD6 \eD7 \eD8 \eD9\n')	; #Expect places 2.560 2.580 -2.600 -2.500 -2.600 2.570
+	EXT(S1, 'CON places \eD4 \eD5 \eD6 \eD7 \eD8 \eD9\n')	; #Expect places 2.560 2.580 -2.600 -2.500 -2.600 2.570
 	SET(R0, 2.567)
 	EXT(S2, 'ROUND.3 \eR1 \eR0')
 	EXT(S2, 'FLOOR.2 \eR2 \eR0')
-	EXT(S1, 'more \eD1 \eD2\n')				; #Expect more 2.567 2.560
+	EXT(S1, 'CON more \eD1 \eD2\n')				; #Expect more 2.567 2.560
 
 	SET(R0, 2.567)
 	SET(R1, -2.567)
@@ -80,18 +80,18 @@ _2
 	EXT(S2, 'FRAC \eR3 \eR0')
 	EXT(S2, 'FRAC \eR4 \eR1')
 	EXT(S2, 'FRAC \eR5 \eR2')
-	EXT(S1, 'frac \eD3 \eD4 \eD5\n')			; #Expect frac 0.567 -0.567 0.000
+	EXT(S1, 'CON frac \eD3 \eD4 \eD5\n')			; #Expect frac 0.567 -0.567 0.000
 
 	SET(R0, 2147483.5)
 	EXT(S2, 'CEIL \eR1 \eR0')
 	BRO(_3)
-	EXT(S1, 'missed O\n')
+	EXT(S1, 'CON missed O\n')
 _3	SET(R0, 2147483.647)
 	EXT(S2, 'ROUND \eR2 \eR0')
 	BRO(_4)
-	EXT(S1, 'missed O\n')
+	EXT(S1, 'CON missed O\n')
 _4	EXT(S2, 'INT \eR3 \eR0')
-	EXT(S1, 'limits \eD1 \eD2 \eD3\n')			; #Expect limits ? ? 2147483.000
+	EXT(S1, 'CON limits \eD1 \eD2 \eD3\n')			; #Expect limits ? ? 2147483.000
 	ESC
 
 END(MATH)

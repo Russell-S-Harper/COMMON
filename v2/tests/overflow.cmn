@@ -7,21 +7,21 @@ RCD(OVERFLOW)
 	SET(R1, 0.001)
 	ADD(R2, R0, R1)
 	BRO(_1)
-	EXT(S1, 'missed overflow\n')
-_1	EXT(S1, 'overflow \eD2\n')			; #Expect overflow ?
+	EXT(S1, 'CON missed overflow\n')
+_1	EXT(S1, 'CON overflow \eD2\n')			; #Expect overflow ?
 
 	SET(R3, 0.5)
 	MUL(R4, R1, R3)
 	BRU(_2)
-	EXT(S1, 'missed underflow\n')
-_2	EXT(S1, 'underflow \eD4\n')			; #Expect underflow 0.000
+	EXT(S1, 'CON missed underflow\n')
+_2	EXT(S1, 'CON underflow \eD4\n')			; #Expect underflow 0.000
 
 	ADD(R5, R1, R1)
 	BRO(_3)
 	BRU(_3)
-	EXT(S1, 'flags cleared\n')			; #Expect flags cleared
+	EXT(S1, 'CON flags cleared\n')			; #Expect flags cleared
 	BRI(_4)
-_3	EXT(S1, 'flags not cleared\n')
+_3	EXT(S1, 'CON flags not cleared\n')
 
 _4	SET(R0, 2000)
 	MUL(R6, R0, R0)
@@ -31,14 +31,14 @@ _4	SET(R0, 2000)
 	DIV(R8, R0, R3)
 	SET(R0, 2147483.647)
 	INR(R0)
-	EXT(S1, 'mul sub div inr \eD6 \eD7 \eD8 \eD0\n')	; #Expect mul sub div inr ? ? ? ?
+	EXT(S1, 'CON mul sub div inr \eD6 \eD7 \eD8 \eD0\n')	; #Expect mul sub div inr ? ? ? ?
 
 	; the largest and smallest values are still fine
 	SET(R0, 2147483.646)
 	ADD(R0, R0, R1)
 	SET(R2, -2147483.646)
 	SUB(R2, R2, R1)
-	EXT(S1, 'limits \eD0 \eD2\n')			; #Expect limits 2147483.647 -2147483.647
+	EXT(S1, 'CON limits \eD0 \eD2\n')			; #Expect limits 2147483.647 -2147483.647
 	ESC
 
 END(OVERFLOW)

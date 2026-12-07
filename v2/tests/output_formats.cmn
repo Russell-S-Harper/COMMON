@@ -3,7 +3,7 @@
 RCD(FORMATS)
 
 	SET(R0, 1234567.891)
-	EXT(S1, '\eD0|\e.2D0|\e,.2D0|\e,D0|\e.0D0\n')	; #Expect 1234567.891|1234567.89|1,234,567.89|1,234,567.891|1234568
+	EXT(S1, 'CON \eD0|\e.2D0|\e,.2D0|\e,D0|\e.0D0\n')	; #Expect 1234567.891|1234567.89|1,234,567.89|1,234,567.891|1234568
 
 	; places round half to even; a value rounding to zero has no sign
 	SET(R1, 0.125)
@@ -13,19 +13,19 @@ RCD(FORMATS)
 	SET(R5, 2.5)
 	SET(R6, 3.5)
 	SET(R7, -0.5)
-	EXT(S1, '\e.2D1 \e.2D2 \e.2D3 \e.2D4 \e.0D5 \e.0D6 \e.0D7\n')	; #Expect 0.12 0.14 -0.12 0.00 2 4 0
+	EXT(S1, 'CON \e.2D1 \e.2D2 \e.2D3 \e.2D4 \e.0D5 \e.0D6 \e.0D7\n')	; #Expect 0.12 0.14 -0.12 0.00 2 4 0
 
 	; width right aligns, and never truncates
 	SET(R0, -42.5)
 	SET(R1, 1234.5)
 	SET(R2, 2147483.647)
 	INR(R2)
-	EXT(S1, '[\e8.1D0][\e3D0][\e,12D1][\e4D2]\n')	; #Expect [   -42.5][-42.500][   1,234.500][   ?]
+	EXT(S1, 'CON [\e8.1D0][\e3D0][\e,12D1][\e4D2]\n')	; #Expect [   -42.5][-42.500][   1,234.500][   ?]
 
 	SET(R3, -2147483.647)
 	SET(R4, 999.999)
 	SET(R5, 100)
-	EXT(S1, '\e,D3 \e,.0D4 \e,.0D5\n')		; #Expect -2,147,483.647 1,000 100
+	EXT(S1, 'CON \e,D3 \e,.0D4 \e,.0D5\n')		; #Expect -2,147,483.647 1,000 100
 	ESC
 
 END(FORMATS)

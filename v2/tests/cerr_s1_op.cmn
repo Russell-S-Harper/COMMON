@@ -1,0 +1,4 @@
+RCD(T)
+	EXT(S1, 'CONSOLE hi')	; #CompileError unknown operation in string for S1
+	ESC
+END(T)

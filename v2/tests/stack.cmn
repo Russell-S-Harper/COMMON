@@ -13,7 +13,7 @@ RCD(STACK)
 	POP(R4)
 	POP(R5)
 	POP(R6)
-	EXT(S1, 'stack \eD3 \eD4 \eD5 \eD6\n')	; #Expect stack 3.000 9.000 2.000 1.000
+	EXT(S1, 'CON stack \eD3 \eD4 \eD5 \eD6\n')	; #Expect stack 3.000 9.000 2.000 1.000
 
 	; 200 numbers on the stack (v1 held about 60)
 	SET(R0, 200)
@@ -28,12 +28,12 @@ _2	POP(R0)
 	DCR(R2)
 	TST(R2)
 	BRP(_2)
-	EXT(S1, 'sum \eD1\n')				; #Expect sum 20100.000
+	EXT(S1, 'CON sum \eD1\n')				; #Expect sum 20100.000
 
 	; recursive sum 1..40
 	SET(R0, 40)
 	BRS(RSUM)
-	EXT(S1, 'recursive \eD1\n')			; #Expect recursive 820.000
+	EXT(S1, 'CON recursive \eD1\n')			; #Expect recursive 820.000
 	ESC
 
 ; R1 <- 1 + 2 + ... + R0, R0 >= 1
