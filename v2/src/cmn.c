@@ -7,7 +7,8 @@
 		stack depths, and registers to stderr
 
 	Exit status: 0 after ESC, 1 for usage or file problems, 2 for a
-	run-time error (reported on stderr with the program counter).
+	run-time error, 3 after S9 ABORT. Errors and abort messages are
+	reported on stderr with the program counter.
 */
 
 #include <stdio.h>
@@ -15,6 +16,7 @@
 #include <string.h>
 #include "number.h"
 #include "vm.h"
+#include "system.h"
 
 static uint8_t *read_file(const char *name, uint32_t *size)
 {
@@ -100,11 +102,16 @@ int main(int argc, char **argv)
 	} while (s == CMN_CONTINUE);
 	fflush(stdout);
 
-	if (s != CMN_HALT)
+	if (s == CMN_ABORT) {
+		fprintf(stderr, "%s: abort at %04X: ", name, pc);
+		cmn_print(vm, vm->message, stderr);
+		fputc('\n', stderr);
+	} else if (s != CMN_HALT) {
 		fprintf(stderr, "%s: error at %04X: %s\n", name, pc, cmn_error(s));
+	}
 
 	cmn_unload(vm);
 	free(vm);
 	free(image);
-	return s == CMN_HALT ? 0 : 2;
+	return s == CMN_HALT ? 0 : s == CMN_ABORT ? 3 : 2;
 }

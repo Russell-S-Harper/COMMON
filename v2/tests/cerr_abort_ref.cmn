@@ -1,0 +1,3 @@
+RCD(T)
+	EXT(S9, 'ABORT \eR0')	; #CompileError bad format in string for S9
+END(T)

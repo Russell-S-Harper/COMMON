@@ -1,0 +1,7 @@
+; an ABORT that is branched around has no effect
+RCD(T)
+	BRI(_1)
+	EXT(S9, 'ABORT should not happen')
+_1	EXT(S1, 'fine\n')			; #Expect fine
+	ESC
+END(T)

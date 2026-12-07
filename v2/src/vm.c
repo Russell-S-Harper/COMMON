@@ -313,7 +313,8 @@ static const char *const messages[] = {
 	"undefined function",
 	"bad format in string",
 	"input/output error",
-	"unknown operation in string"
+	"unknown operation in string",
+	"abort"
 };
 
 const char *cmn_error(int status)

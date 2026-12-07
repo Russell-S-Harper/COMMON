@@ -1,0 +1,3 @@
+RCD(T)
+	EXT(S9, 'ABORT')		; #ExpectAbort abort at 0000: 
+END(T)

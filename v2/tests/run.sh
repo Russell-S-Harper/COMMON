@@ -5,11 +5,13 @@
 #
 #   ; #Expect text        a line the program must print, in order
 #   ; #ExpectError text   the run must fail with text in its error message
+#   ; #ExpectAbort text   the run must stop with S9 ABORT, text in its message
 #   ; #CompileError text  compiling must fail with text in its messages
 #   ; #Input text         a line given to the program's input, in order;
 #                         with none, the input is empty
 #
-# With no #ExpectError, the run must stop normally (ESC, exit status 0).
+# With neither #ExpectError nor #ExpectAbort, the run must stop normally
+# (ESC, exit status 0).
 
 cd "$(dirname "$0")/.." || exit 1
 CMNC=bin/cmnc
@@ -24,6 +26,7 @@ for src in "$@"; do
 	name=$(basename "$src" .cmn)
 	expect=$(sed -n 's/.*#Expect \(.*\)$/\1/p' "$src")
 	run_error=$(sed -n 's/.*#ExpectError \(.*\)$/\1/p' "$src")
+	run_abort=$(sed -n 's/.*#ExpectAbort \(.*\)$/\1/p' "$src")
 	compile_error=$(sed -n 's/.*#CompileError \(.*\)$/\1/p' "$src")
 	inputs=$(grep -c '#Input' "$src")
 	input=$(sed -n 's/.*#Input\( \(.*\)\)\{0,1\}$/\2/p' "$src")
@@ -61,6 +64,11 @@ $actual"
 			if [ $status -ne 2 ] || ! printf '%s' "$errors" | grep -qF "$run_error"; then
 				problem="${problem:+$problem
 }expected run error '$run_error', got status $status: $errors"
+			fi
+		elif [ -n "$run_abort" ]; then
+			if [ $status -ne 3 ] || ! printf '%s' "$errors" | grep -qF "$run_abort"; then
+				problem="${problem:+$problem
+}expected abort '$run_abort', got status $status: $errors"
 			fi
 		elif [ $status -ne 0 ]; then
 			problem="${problem:+$problem
