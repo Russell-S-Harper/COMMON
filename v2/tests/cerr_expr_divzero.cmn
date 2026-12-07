@@ -1,0 +1,4 @@
+RCD(T)
+	SET(R0, 1 / (2 - 2))	; #CompileError division by zero
+	ESC
+END(T)

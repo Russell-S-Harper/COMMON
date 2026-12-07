@@ -1,0 +1,5 @@
+EQU(A, 1)
+EQU(A, 2)		; #CompileError 'A' is already defined
+RCD(T)
+	ESC
+END(T)

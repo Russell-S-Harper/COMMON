@@ -1,0 +1,7 @@
+EQU(X, BUF)		; #CompileError 'BUF' is not a constant defined earlier
+RCD(T)
+	ESC
+END(T)
+RDT(_)
+BUF	RES(1)
+END(_)

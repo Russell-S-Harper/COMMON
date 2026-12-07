@@ -1,0 +1,7 @@
+RCD(T)
+	ESC
+END(T)
+RDT(_)
+BUF	RES(N)		; #CompileError 'N' is not a constant defined earlier
+END(_)
+EQU(N, 2)

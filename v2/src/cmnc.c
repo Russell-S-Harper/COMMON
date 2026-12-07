@@ -25,7 +25,7 @@
 #define MAX_SIZE	0xFFFFUL
 
 /* Label kinds */
-enum { K_CODE, K_DATA, K_RESERVED, K_STRING };
+enum { K_CODE, K_DATA, K_RESERVED, K_STRING, K_CONST };
 
 /* Sections and blocks */
 enum { S_NONE, S_CODE, S_DATA };
@@ -39,6 +39,7 @@ typedef struct {
 	int scope;
 	int kind;
 	uint32_t value;
+	int line;	/* where it was defined */
 } LABEL;
 
 typedef struct {
@@ -81,7 +82,7 @@ static const char *source;
 static uint8_t *code;
 static uint32_t code_len;
 static int32_t *preset;
-static uint32_t npreset, preset_total, nreserved;
+static uint32_t npreset, preset_total, nreserved, reserved_total;
 static char *pool;
 static uint32_t pool_len;
 static long entry;
@@ -200,13 +201,14 @@ static void define(const char *name, int kind, uint32_t value)
 	l->scope = scope;
 	l->kind = kind;
 	l->value = value;
+	l->line = line_no;
 }
 
 /* Resolve a label of the wanted kind; 0 is returned during pass 1 for
    labels not yet defined */
 static int resolve(const char *name, int kind, uint32_t *value)
 {
-	static const char *const kinds[] = {"code", "data", "data", "string"};
+	static const char *const kinds[] = {"code", "data", "data", "string", "constant"};
 	LABEL *l;
 
 	*value = 0;
@@ -257,31 +259,187 @@ static int function(const char *s)
 	return 0;
 }
 
-/* A number literal, or a data label giving its cell index */
-static int32_t value(const char *s)
+/*
+	Expressions: + - * / % with the usual precedence, unary - and +,
+	parentheses, number literals, constants, and data labels (their cell
+	index). Arithmetic is the interpreter's own, so a constant expression
+	gives exactly what the same calculation would at run time. A % or &
+	where an operand is expected starts a binary or octal literal.
+*/
+
+static const char *ep, *etext;	/* cursor and whole expression */
+static int ebad;		/* an error was reported for this expression */
+static int econst;		/* only numbers and earlier constants allowed */
+
+static void eerror(const char *fmt, const char *name)
 {
-	const char *p = s;
+	char msg[MAX_LINE];
+
+	if (ebad)
+		return;
+	ebad = 1;
+	sprintf(msg, fmt, name);
+	error("%s in expression '%s'", msg, etext);
+}
+
+static void ews(void)
+{
+	while (*ep == ' ' || *ep == '\t')
+		++ep;
+}
+
+/* Check the status of an arithmetic operation */
+static int32_t result(int status, int32_t r)
+{
+	switch (status) {
+		case NUM_OVERFLOW: eerror("overflow%s", ""); return 0;
+		case NUM_UNDERFLOW: eerror("result rounds to zero%s", ""); return 0;
+		case NUM_DIVZERO: eerror("division by zero%s", ""); return 0;
+	}
+	return r;
+}
+
+static int32_t expr(void);
+
+static int32_t primary(void)
+{
+	char name[MAX_NAME];
+	const char *p;
+	LABEL *l;
 	uint32_t v;
 	int32_t r = 0;
+	int i = 0;
 
-	if (ident_start(*s)) {
-		resolve(s, K_DATA, &v);
-		return (int32_t)v * CMN_SCALE;
-	}
-	switch (cmn_parse(&p, &r)) {
-		case NUM_OK:
-			if (!*p)
-				return r;
-			break;
-		case NUM_OVERFLOW:
-			error("number out of range: %s", s);
+	ews();
+	if (*ep == '(') {
+		++ep;
+		r = expr();
+		ews();
+		if (*ep != ')') {
+			eerror("missing ')'%s", "");
 			return 0;
-		case NUM_PRECISION:
-			error("too many fraction digits: %s", s);
-			return 0;
+		}
+		++ep;
+		return r;
 	}
-	error("expected a number or data label, found '%s'", s);
-	return 0;
+	if ((*ep >= '0' && *ep <= '9') || *ep == '$' || *ep == '&' || *ep == '%') {
+		p = ep;
+		switch (cmn_parse(&p, &r)) {
+			case NUM_OK: ep = p; return r;
+			case NUM_OVERFLOW: eerror("number out of range%s", ""); return 0;
+			case NUM_PRECISION: eerror("too many fraction digits%s", ""); return 0;
+		}
+		eerror("bad number%s", "");
+		return 0;
+	}
+	if (!ident_start(*ep)) {
+		eerror("expected a number%s", "");
+		return 0;
+	}
+	while (ident_char(*ep)) {
+		if (i == MAX_NAME - 1) {
+			eerror("name too long%s", "");
+			return 0;
+		}
+		name[i++] = *ep++;
+	}
+	name[i] = '\0';
+
+	l = lookup(name);
+	if (l && l->kind == K_CONST) {
+		/* constants must be defined before they are used */
+		if (l->line >= line_no) {
+			eerror("'%s' is used before its definition", name);
+			return 0;
+		}
+		return (int32_t)l->value;
+	}
+	if (econst) {
+		eerror(l ? "'%s' is not a constant; only numbers and constants defined earlier are allowed"
+			: "'%s' is not a constant defined earlier", name);
+		return 0;
+	}
+	if (!l) {
+		if (pass == 2)
+			eerror("'%s' is not defined", name);
+		return 0;
+	}
+	if (l->kind != K_DATA && l->kind != K_RESERVED) {
+		eerror("'%s' is not a number, constant or data label", name);
+		return 0;
+	}
+	resolve(name, K_DATA, &v);
+	return (int32_t)v * CMN_SCALE;
+}
+
+static int32_t unary(void)
+{
+	ews();
+	if (*ep == '-') {
+		++ep;
+		return -unary();
+	}
+	if (*ep == '+') {
+		++ep;
+		return unary();
+	}
+	return primary();
+}
+
+static int32_t term(void)
+{
+	int32_t r = unary(), b, t = 0;
+	int st;
+	char op;
+
+	for (;;) {
+		ews();
+		op = *ep;
+		if (op != '*' && op != '/' && op != '%')
+			return r;
+		++ep;
+		b = unary();
+		if (ebad)
+			return 0;
+		/* separate statements: t must be set before result reads it */
+		st = op == '*' ? cmn_mul(r, b, &t) : op == '/' ? cmn_div(r, b, &t) : cmn_mod(r, b, &t);
+		r = result(st, t);
+	}
+}
+
+static int32_t expr(void)
+{
+	int32_t r = term(), b, t = 0;
+	int st;
+	char op;
+
+	for (;;) {
+		ews();
+		op = *ep;
+		if (op != '+' && op != '-')
+			return r;
+		++ep;
+		b = term();
+		if (ebad)
+			return 0;
+		st = op == '+' ? cmn_add(r, b, &t) : cmn_sub(r, b, &t);
+		r = result(st, t);
+	}
+}
+
+/* Evaluate an expression; with constant_only, data labels are not allowed */
+static int32_t value(const char *s, int constant_only)
+{
+	int32_t r;
+
+	ep = etext = s;
+	ebad = 0;
+	econst = constant_only;
+	r = expr();
+	ews();
+	if (*ep)
+		eerror(*ep == ')' ? "unbalanced ')'%s" : "unexpected text%s", "");
+	return ebad ? 0 : r;
 }
 
 /* Add a quoted string to the pool, returning its offset */
@@ -384,14 +542,19 @@ static void instruction(const MNEMONIC *m, char **args, int nargs)
 			break;
 		case F_SET:
 			emit(m->op + reg(args[0]));
-			n = value(args[1]);
+			n = value(args[1], 0);
 			emit16((uint32_t)n & 0xFFFF);
 			emit16(((uint32_t)n >> 16) & 0xFFFF);
 			break;
 		case F_RD:
+			/* a data label, or an expression giving a cell index */
 			emit(m->op + reg(args[0]));
-			resolve(args[1], K_DATA, &v);
-			emit16(v);
+			n = value(args[1], 0);
+			if (n < 0 || n % CMN_SCALE)
+				error("data index must be a whole number, not negative");
+			else if (pass == 2 && (uint32_t)(n / CMN_SCALE) >= preset_total + reserved_total)
+				error("data index %ld is out of range", (long)(n / CMN_SCALE));
+			emit16((uint32_t)(n / CMN_SCALE));
 			break;
 		case F_R:
 			emit(m->op + reg(args[0]));
@@ -441,7 +604,7 @@ static void directive(const char *d, const char *label, char **args, int nargs)
 {
 	int32_t n;
 
-	if (nargs != (strcmp(d, "DEF") ? 1 : 2)) {
+	if (nargs != ((strcmp(d, "DEF") && strcmp(d, "EQU")) ? 1 : 2)) {
 		error("wrong number of arguments for %s", d);
 		return;
 	}
@@ -464,6 +627,12 @@ static void directive(const char *d, const char *label, char **args, int nargs)
 			error("END(%s) does not match the open block", args[0]);
 		else if (--depth == 0)
 			section = S_NONE;
+	} else if (!strcmp(d, "EQU")) {
+		/* defined even after an error, to avoid more errors later */
+		if (!is_ident(args[0]))
+			error("expected a constant name, found '%s'", args[0]);
+		else
+			define(args[0], K_CONST, (uint32_t)value(args[1], 1));
 	} else if (section != S_DATA) {
 		error("%s must be inside RDT", d);
 	} else if (!strcmp(d, "DEF")) {
@@ -472,14 +641,14 @@ static void directive(const char *d, const char *label, char **args, int nargs)
 		} else if (quoted(args[1])) {
 			define(args[0], K_STRING, string(args[1]));
 		} else {
-			n = value(args[1]);
+			n = value(args[1], 0);
 			if (pass == 2)
 				preset[npreset] = n;
 			define(args[0], K_DATA, npreset);
 			++npreset;
 		}
 	} else {
-		n = value(args[0]);
+		n = value(args[0], 1);
 		if (n <= 0 || n % CMN_SCALE) {
 			error("RES needs a positive whole number of cells");
 			return;
@@ -494,6 +663,7 @@ static void directive(const char *d, const char *label, char **args, int nargs)
 static char *split(char *s, char **args, int *nargs)
 {
 	char *start = skip_ws(s), *end, quote = 0;
+	int nested = 0;
 
 	*nargs = 0;
 	if (*start == ')')
@@ -508,7 +678,11 @@ static char *split(char *s, char **args, int *nargs)
 		}
 		if (*s == '\'' || *s == '"') {
 			quote = *s;
-		} else if (*s == ',' || *s == ')') {
+		} else if (*s == '(') {
+			++nested;
+		} else if (*s == ')' && nested) {
+			--nested;
+		} else if ((*s == ',' && !nested) || *s == ')') {
 			if (*nargs == MAX_ARGS) {
 				error("too many arguments");
 				return 0;
@@ -592,7 +766,8 @@ static void process(char *line)
 		return;
 	}
 	if (strcmp(name, "RCD") && strcmp(name, "RDT") && strcmp(name, "BGN")
-			&& strcmp(name, "END") && strcmp(name, "DEF") && strcmp(name, "RES")) {
+			&& strcmp(name, "END") && strcmp(name, "DEF") && strcmp(name, "RES")
+			&& strcmp(name, "EQU")) {
 		error("unknown instruction '%s'", name);
 		return;
 	}
@@ -744,6 +919,7 @@ int main(int argc, char **argv)
 	run_pass(in, 0);
 	if (!errors) {
 		preset_total = npreset;
+		reserved_total = nreserved;
 		preset = (int32_t *)must_alloc(malloc((npreset ? npreset : 1) * sizeof(int32_t)));
 		pass = 2;
 		run_pass(in, listing);

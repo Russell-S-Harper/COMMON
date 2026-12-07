@@ -1,0 +1,7 @@
+RCD(T)
+	LDD(R0, 0.5)		; #CompileError data index must be a whole number
+	ESC
+END(T)
+RDT(_)
+BUF	RES(2)
+END(_)
