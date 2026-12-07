@@ -6,22 +6,22 @@ RCD(DEMO)
 	SET(R1, SQRT2)
 	LDI(R7, R1)
 	MUL(R7, R7, R7)
-	EXT(S1, 'SQRT2 squared \eD7\n')		; #Expect SQRT2 squared 1.999
+	EXT(S1, 'CON SQRT2 squared \eD7\n')		; #Expect SQRT2 squared 1.999
 	PSH(R0)
 	BRS(FACTORIAL)
 	POP(R4)
-	EXT(S1, 'factorial \eD4\n')		; #Expect factorial 362880.000
+	EXT(S1, 'CON factorial \eD4\n')		; #Expect factorial 362880.000
 	SET(R5, E)
 	LDI(R6, R5)
 	SET(R1, ZER)
 	INR(R1)
 	SVI(R1, R6)
 	LDI(R0, R1)
-	EXT(S1, 'E via cell \eD1: \eD0\n')	; #Expect E via cell 4.000: 2.718
+	EXT(S1, 'CON E via cell \eD1: \eD0\n')	; #Expect E via cell 4.000: 2.718
 	LDD(R2, PI)
 	SVD(R2, ZER)
 	LDD(R3, ZER)
-	EXT(S1, 'PI \eD3\n')			; #Expect PI 3.142
+	EXT(S1, 'CON PI \eD3\n')			; #Expect PI 3.142
 	ESC
 
 ; factorial of the integer part of the number on the stack

@@ -8,4 +8,9 @@
    only check s */
 int cmn_print(CMN_VM *vm, const char *s, FILE *f);
 
+/* Set the log and data files, either may be 0 to keep the default
+   (common.log and common.dat); they are opened on first use */
+void cmn_files(const char *log, const char *data);
+void cmn_close_files(void);
+
 #endif /* SYSTEM_H */

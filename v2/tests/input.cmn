@@ -4,67 +4,67 @@
 
 RCD(INPUT)
 
-	EXT(S0, 'Two numbers? \eD0 \eD1')
+	EXT(S0, 'CON Two numbers? \eD0 \eD1')
 	BRS(CHECK)
-	EXT(S1, '\eD0 \eD1\n')
+	EXT(S1, 'CON \eD0 \eD1\n')
 	; #Input 12.5, -3
 	; #Expect Two numbers? ok
 	; #Expect 12.500 -3.000
 
-	EXT(S0, '\eD0 \eD1 \eD2')
+	EXT(S0, 'CON \eD0 \eD1 \eD2')
 	BRS(CHECK)
-	EXT(S1, '\eD0 \eD1 \eD2\n')
+	EXT(S1, 'CON \eD0 \eD1 \eD2\n')
 	; #Input   $10  %11	&7 
 	; #Expect ok
 	; #Expect 16.000 3.000 7.000
 
-	EXT(S0, '\eD0 \eD1')
+	EXT(S0, 'CON \eD0 \eD1')
 	BRS(CHECK)
-	EXT(S1, '\eD0 \eD1\n')
+	EXT(S1, 'CON \eD0 \eD1\n')
 	; #Input abc
 	; #Expect invalid
 	; #Expect 16.000 3.000
 
-	EXT(S0, '\eD0 \eD1')
+	EXT(S0, 'CON \eD0 \eD1')
 	BRS(CHECK)
 	; #Input 1 2 3
 	; #Expect invalid
 
-	EXT(S0, '\eD0 \eD1')
+	EXT(S0, 'CON \eD0 \eD1')
 	BRS(CHECK)
 	; #Input 1
 	; #Expect invalid
 
-	EXT(S0, '\eD0')
+	EXT(S0, 'CON \eD0')
 	BRS(CHECK)
 	; #Input 12abc
 	; #Expect invalid
 
-	EXT(S0, '\eD0')
+	EXT(S0, 'CON \eD0')
 	BRS(CHECK)
 	; #Input 2147483.648
 	; #Expect invalid
 
-	EXT(S0, '\eD0')
+	EXT(S0, 'CON \eD0')
 	BRS(CHECK)
 	; #Input
 	; #Expect invalid
 
-	EXT(S0, '\eD0')
+	EXT(S0, 'CON \eD0')
 	BRS(CHECK)
 	; #Input 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
 	; #Expect invalid
 
-	EXT(S0, '\eD0')
+	EXT(S0, 'CON \eD0')
 	BRS(CHECK)
-	EXT(S1, '\eD0\n')
+	EXT(S1, 'CON \eD0\n')
 	; #Input 7
 	; #Expect ok
 	; #Expect 7.000
 
-	EXT(S0, '\eD0')
+	EXT(S0, 'CON \eD0')
 	BRS(CHECK)
-	EXT(S1, '\eD0\n')
+	EXT(S1, 'CON \eD0\n')
 	; #Expect end
 	; #Expect 7.000
 	ESC
@@ -72,11 +72,11 @@ RCD(INPUT)
 BGN(CHECK)
 	BRO(_1)
 	BRU(_2)
-	EXT(S1, 'ok\n')
+	EXT(S1, 'CON ok\n')
 	RTN
-_1	EXT(S1, 'invalid\n')
+_1	EXT(S1, 'CON invalid\n')
 	RTN
-_2	EXT(S1, 'end\n')
+_2	EXT(S1, 'CON end\n')
 	RTN
 END(CHECK)
 

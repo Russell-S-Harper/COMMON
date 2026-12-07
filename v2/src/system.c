@@ -10,15 +10,22 @@
 	Each function is also called with vm == 0 to check a string without
 	running it; the compiler does this for every EXT of a system function.
 
-	S0	input: the text before the first reference is a prompt; then
-		only \eDn references, separated by spaces. Reads one line and
-		sets each register in order from the numbers on it, which are
-		separated by spaces, tabs or commas. Clears O and U on success;
-		sets U at end of input, or O if the line does not hold exactly
-		one valid number per reference. Registers are only changed on
-		success.
+	Every function's string starts with an operation name, then a space
+	and the rest of the string.
 
-	S1	output: prints the text, replacing register references:
+	S0	input: reads one line, and sets each register in order from the
+		numbers on it, which are separated by spaces, tabs or commas.
+		Clears O and U on success; sets U at end of input, or O if the
+		line does not hold exactly one valid number per reference.
+		Registers are only changed on success.
+
+		CON [prompt] \eDn ...	from the console; the text before the
+					first reference is a prompt, then only
+					\eDn references separated by spaces
+		DAT \eDn ...		from the data file, opened on first use
+					(common.dat, or set by the host)
+
+	S1	output: the text, replacing register references:
 
 		\e[,][width][.places]Dn  Rn in decimal: places 0-3 (default 3,
 			rounded half to even), ',' between thousands, right
@@ -28,6 +35,14 @@
 			other than tab, newline and carriage return, surrogates,
 			values out of range and invalid values print as U+FFFD,
 			so a program cannot send terminal control sequences.
+
+		CON text		to the console
+		LOG text		one entry in the log file, opened on first
+					use for appending (common.log, or set by
+					the host): a UTC timestamp, a space, the
+					text, and a newline. The text must not hold
+					a newline or carriage return, and \eC gives
+					U+FFFD for them, so an entry is one line.
 
 	S2	math: an operation name, then \eRn references separated by
 		spaces; the first is the result. Clears O and U, or sets O and
@@ -65,11 +80,44 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 #include "number.h"
 #include "vm.h"
 #include "system.h"
 
 #define INPUT_LINE	128
+#define TIMESTAMP_LEN	21	/* 2026-12-07T21:15:04Z plus terminator */
+
+static const char *log_name = "common.log", *data_name = "common.dat";
+static FILE *log_file, *data_file;
+
+void cmn_files(const char *log, const char *data)
+{
+	if (log)
+		log_name = log;
+	if (data)
+		data_name = data;
+}
+
+void cmn_close_files(void)
+{
+	if (log_file)
+		fclose(log_file);
+	if (data_file)
+		fclose(data_file);
+	log_file = data_file = 0;
+}
+
+/* If s starts with the operation name, followed by the end or a space,
+   return what follows the space, else 0 */
+static const char *command(const char *s, const char *name)
+{
+	size_t len = strlen(name);
+
+	if (strncmp(s, name, len) || (s[len] && s[len] != ' '))
+		return 0;
+	return s[len] ? s + len + 1 : s + len;
+}
 
 int cmn_reference(const char **sp, CMN_REF *ref)
 {
@@ -127,7 +175,8 @@ static int separator(char c)
 	return c == ' ' || c == '\t' || c == ',';
 }
 
-static int input(CMN_VM *vm, const char *s)
+/* Read one line of numbers from the console, or from the data file */
+static int read_numbers(CMN_VM *vm, const char *s, int data)
 {
 	char line[INPUT_LINE];
 	uint8_t regs[CMN_REGISTERS];
@@ -135,9 +184,12 @@ static int input(CMN_VM *vm, const char *s)
 	const char *prompt = s, *p;
 	int n = 0, i, st, c;
 	size_t len;
+	FILE *in = stdin;
 
-	while (*s && *s != CMN_ESCAPE)
-		++s;
+	/* only the console has a prompt */
+	if (!data)
+		while (*s && *s != CMN_ESCAPE)
+			++s;
 	len = (size_t)(s - prompt);
 	while (*s) {
 		if (*s == ' ') {
@@ -154,18 +206,23 @@ static int input(CMN_VM *vm, const char *s)
 	if (!vm)
 		return CMN_CONTINUE;
 
-	if ((len && fwrite(prompt, 1, len, stdout) != len) || fflush(stdout) == EOF)
+	if (data) {
+		if (!data_file && !(data_file = fopen(data_name, "r")))
+			return CMN_E_DATA_FILE;
+		in = data_file;
+	} else if ((len && fwrite(prompt, 1, len, stdout) != len) || fflush(stdout) == EOF) {
 		return CMN_E_IO;
+	}
 	clear_flags(vm);
-	if (!fgets(line, sizeof(line), stdin)) {
-		if (ferror(stdin))
+	if (!fgets(line, sizeof(line), in)) {
+		if (ferror(in))
 			return CMN_E_IO;
 		vm->f |= F_U;
 		return CMN_CONTINUE;
 	}
-	if (!strchr(line, '\n') && !feof(stdin)) {
+	if (!strchr(line, '\n') && !feof(in)) {
 		/* too long: discard the rest of the line */
-		while ((c = getchar()) != EOF && c != '\n')
+		while ((c = getc(in)) != EOF && c != '\n')
 			;
 		vm->f |= F_O;
 		return CMN_CONTINUE;
@@ -192,14 +249,26 @@ static int input(CMN_VM *vm, const char *s)
 	return CMN_CONTINUE;
 }
 
-/* Encode the character for v (code point int(v)) in UTF-8, return its length */
-static size_t utf8(int32_t v, char *buf)
+static int input(CMN_VM *vm, const char *s)
+{
+	const char *p;
+
+	if ((p = command(s, "CON")) != 0)
+		return read_numbers(vm, p, 0);
+	if ((p = command(s, "DAT")) != 0)
+		return read_numbers(vm, p, 1);
+	return CMN_E_BAD_OPERATION;
+}
+
+/* Encode the character for v (code point int(v)) in UTF-8, return its
+   length; with one_line, newline and carriage return are replaced too */
+static size_t utf8(int32_t v, char *buf, int one_line)
 {
 	uint32_t c = 0xFFFDUL;
 
 	if (v != CMN_INVALID && v >= 0) {
 		c = (uint32_t)(v / CMN_SCALE);
-		if (!(c == '\t' || c == '\n' || c == '\r' || (c >= 0x20 && c < 0x7F)
+		if (!(c == '\t' || (!one_line && (c == '\n' || c == '\r')) || (c >= 0x20 && c < 0x7F)
 				|| (c >= 0xA0 && c < 0xD800UL) || (c >= 0xE000UL && c <= 0x10FFFFUL)))
 			c = 0xFFFDUL;
 	}
@@ -233,7 +302,9 @@ static int pad(size_t len, uint8_t width, FILE *f)
 	return CMN_CONTINUE;
 }
 
-int cmn_print(CMN_VM *vm, const char *s, FILE *f)
+/* Print, or with vm == 0 only check; with one_line, the text must not
+   hold a newline or carriage return */
+static int print(CMN_VM *vm, const char *s, FILE *f, int one_line)
 {
 	char buf[CMN_FORMAT_LEN];
 	CMN_REF ref;
@@ -242,6 +313,8 @@ int cmn_print(CMN_VM *vm, const char *s, FILE *f)
 
 	while (*s) {
 		if (*s != CMN_ESCAPE) {
+			if (one_line && (*s == '\n' || *s == '\r'))
+				return CMN_E_BAD_FORMAT;
 			if (vm && putc(*s, f) == EOF)
 				return CMN_E_IO;
 			++s;
@@ -254,7 +327,7 @@ int cmn_print(CMN_VM *vm, const char *s, FILE *f)
 				return CMN_E_BAD_FORMAT;
 			if (!vm)
 				continue;
-			len = utf8(vm->r[ref.reg], buf);
+			len = utf8(vm->r[ref.reg], buf, one_line);
 			/* one character, however many bytes */
 			if ((st = pad(1, ref.width, f)) != 0)
 				return st;
@@ -276,9 +349,44 @@ int cmn_print(CMN_VM *vm, const char *s, FILE *f)
 	return CMN_CONTINUE;
 }
 
+int cmn_print(CMN_VM *vm, const char *s, FILE *f)
+{
+	return print(vm, s, f, 0);
+}
+
+/* The current time in UTC, ISO 8601, to the second */
+static void timestamp(char *buf)
+{
+	time_t t = time(0);
+	struct tm *tm = t == (time_t)-1 ? 0 : gmtime(&t);
+
+	if (!tm || strftime(buf, TIMESTAMP_LEN, "%Y-%m-%dT%H:%M:%SZ", tm) != TIMESTAMP_LEN - 1)
+		strcpy(buf, "0000-00-00T00:00:00Z");
+}
+
 static int output(CMN_VM *vm, const char *s)
 {
-	return cmn_print(vm, s, stdout);
+	char stamp[TIMESTAMP_LEN];
+	const char *p;
+	int st;
+
+	if ((p = command(s, "CON")) != 0)
+		return print(vm, p, stdout, 0);
+	if (!(p = command(s, "LOG")))
+		return CMN_E_BAD_OPERATION;
+	/* check first, so a bad entry writes nothing */
+	if ((st = print(0, p, 0, 1)) != 0 || !vm)
+		return st;
+	if (!log_file && !(log_file = fopen(log_name, "a")))
+		return CMN_E_LOG_FILE;
+	timestamp(stamp);
+	if (fputs(stamp, log_file) == EOF || putc(' ', log_file) == EOF)
+		return CMN_E_IO;
+	if ((st = print(vm, p, log_file, 1)) != 0)
+		return st;
+	if (putc('\n', log_file) == EOF || fflush(log_file) == EOF)
+		return CMN_E_IO;
+	return CMN_CONTINUE;
 }
 
 /* Operations named in S2 and S3 strings */
@@ -438,11 +546,8 @@ static int control(CMN_VM *vm, const char *s)
 {
 	int st;
 
-	if (strncmp(s, "ABORT", 5) || (s[5] >= 'A' && s[5] <= 'Z'))
+	if (!(s = command(s, "ABORT")))
 		return CMN_E_BAD_OPERATION;
-	s += 5;
-	if (*s && *s++ != ' ')
-		return CMN_E_BAD_FORMAT;
 	/* the message follows the rules for S1 output */
 	if ((st = cmn_print(0, s, 0)) != 0 || !vm)
 		return st;

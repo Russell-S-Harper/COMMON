@@ -1,4 +1,4 @@
 RCD(T)
-	EXT(S0, '\eD0 and more')	; #CompileError bad format in string for S0
+	EXT(S0, 'CON \eD0 and more')	; #CompileError bad format in string for S0
 	ESC
 END(T)

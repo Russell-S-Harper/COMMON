@@ -11,7 +11,7 @@ _1	ADD(R0, R0, R1)
 	CMR(R1, R2)
 	BRG(_2)
 	BRI(_1)
-_2	EXT(S1, 'sum \eD0\n')				; #Expect sum 55.000
+_2	EXT(S1, 'CON sum \eD0\n')				; #Expect sum 55.000
 
 	; count down with TST
 	SET(R0, 3)
@@ -22,34 +22,34 @@ _3	TST(R0)
 	INR(R1)
 	DCR(R0)
 	BRP(_3)
-_4	EXT(S1, 'count \eD1\n')			; #Expect count 3.000
+_4	EXT(S1, 'CON count \eD1\n')			; #Expect count 3.000
 
 	SET(R0, -1)
 	SET(R1, -1)
 	CMR(R0, R1)
 	TST(R0)
 	BRE(_5)
-	EXT(S1, 'TST changed CMR flags\n')
+	EXT(S1, 'CON TST changed CMR flags\n')
 _5	BRN(_6)
-	EXT(S1, 'missed negative\n')
+	EXT(S1, 'CON missed negative\n')
 _6	BRG(_7)
 	BRL(_7)
-	EXT(S1, 'equal and negative\n')		; #Expect equal and negative
+	EXT(S1, 'CON equal and negative\n')		; #Expect equal and negative
 	BRS(SUB1)				; #Expect in SUB1
 						; #Expect in SUB2
-	EXT(S1, 'back\n')				; #Expect back
+	EXT(S1, 'CON back\n')				; #Expect back
 	ESC
-_7	EXT(S1, 'wrong branch\n')
+_7	EXT(S1, 'CON wrong branch\n')
 	ESC
 
 BGN(SUB1)
-	EXT(S1, 'in SUB1\n')
+	EXT(S1, 'CON in SUB1\n')
 	BRS(SUB2)
 	RTN
 END(SUB1)
 
 BGN(SUB2)
-	EXT(S1, 'in SUB2\n')
+	EXT(S1, 'CON in SUB2\n')
 	RTN
 END(SUB2)
 

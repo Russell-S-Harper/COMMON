@@ -2,6 +2,6 @@
 RCD(T)
 	BRI(_1)
 	EXT(S9, 'ABORT should not happen')
-_1	EXT(S1, 'fine\n')			; #Expect fine
+_1	EXT(S1, 'CON fine\n')			; #Expect fine
 	ESC
 END(T)

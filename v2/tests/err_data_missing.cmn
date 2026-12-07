@@ -1,0 +1,4 @@
+RCD(T)
+	EXT(S0, 'DAT \eD0')		; #ExpectError cannot open data file
+	ESC
+END(T)

@@ -1,0 +1,10 @@
+; a log entry is always one line: \eC gives U+FFFD for newline and return
+RCD(T)
+	SET(R0, 10)
+	SET(R1, 13)
+	SET(R2, 65)
+	EXT(S1, 'LOG one\eC0two\eC1three \eC2')	; #ExpectLog one�two�three A
+	EXT(S1, 'CON \eC2\eC0')				; #Expect A
+	EXT(S1, 'LOG')					; #ExpectLog 
+	ESC
+END(T)

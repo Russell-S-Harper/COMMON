@@ -6,7 +6,7 @@ RCD(DATA)
 	SET(R0, A0)
 	SET(R1, 5)
 	EXT(S3, 'SUM \eR2 \eR0 \eR1')
-	EXT(S1, 'sum A \eD2\n')				; #Expect sum A 15.000
+	EXT(S1, 'CON sum A \eD2\n')				; #Expect sum A 15.000
 
 	SET(R0, BUF)
 	SET(R1, A0)
@@ -16,7 +16,7 @@ RCD(DATA)
 	LDI(R4, R0)
 	SET(R5, 9)
 	LDI(R6, R5)
-	EXT(S1, 'copy \eD3 \eD4 \eD6\n')		; #Expect copy 15.000 1.000 5.000
+	EXT(S1, 'CON copy \eD3 \eD4 \eD6\n')		; #Expect copy 15.000 1.000 5.000
 
 	; overlapping copies: up by one, then back down by one
 	SET(R0, A1)
@@ -33,14 +33,14 @@ RCD(DATA)
 	SET(R0, 0.7)
 	SET(R1, 2.9)
 	EXT(S3, 'SUM \eR2 \eR0 \eR1')
-	EXT(S1, 'truncated \eD2\n')			; #Expect truncated 3.000
+	EXT(S1, 'CON truncated \eD2\n')			; #Expect truncated 3.000
 
 	SET(R0, BUF)
 	SET(R1, 2.5)
 	SET(R2, 5)
 	EXT(S3, 'FILL \eR0 \eR1 \eR2')
 	EXT(S3, 'SUM \eR3 \eR0 \eR2')
-	EXT(S1, 'fill \eD3\n')				; #Expect fill 12.500
+	EXT(S1, 'CON fill \eD3\n')				; #Expect fill 12.500
 
 	; overflow sets O; COPY and FILL leave it set; SUM of nothing clears it
 	SET(R1, 2000000)
@@ -51,11 +51,11 @@ RCD(DATA)
 	EXT(S3, 'FILL \eR4 \eR1 \eR5')
 	EXT(S3, 'COPY \eR4 \eR4 \eR5')
 	BRO(_1)
-	EXT(S1, 'missed O\n')
-_1	EXT(S1, 'overflow \eD3\n')			; #Expect overflow ?
+	EXT(S1, 'CON missed O\n')
+_1	EXT(S1, 'CON overflow \eD3\n')			; #Expect overflow ?
 	EXT(S3, 'SUM \eR6 \eR4 \eR5')
 	BRO(_2)
-	EXT(S1, 'empty \eD6\n')				; #Expect empty 0.000
+	EXT(S1, 'CON empty \eD6\n')				; #Expect empty 0.000
 _2	ESC
 
 BGN(SHOW)
@@ -64,7 +64,7 @@ BGN(SHOW)
 	LDD(R7, A2)
 	LDD(R8, A3)
 	LDD(R9, A4)
-	EXT(S1, 'A \e.0D5 \e.0D6 \e.0D7 \e.0D8 \e.0D9\n')
+	EXT(S1, 'CON A \e.0D5 \e.0D6 \e.0D7 \e.0D8 \e.0D9\n')
 	RTN
 END(SHOW)
 

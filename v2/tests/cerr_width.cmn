@@ -1,4 +1,4 @@
 RCD(T)
-	EXT(S1, '\e100D0')	; #CompileError \e must be followed by
+	EXT(S1, 'CON \e100D0')	; #CompileError \e must be followed by
 	ESC
 END(T)

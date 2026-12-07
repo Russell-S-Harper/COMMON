@@ -21,13 +21,13 @@ RCD(T)
 	SET(R2, THIRD)
 	SET(R3, PRECEDENCE)
 	SET(R4, GROUPED)
-	EXT(S1, '\eD0 \eD1 \eD2 \eD3 \eD4\n')		; #Expect 75.000 0.500 0.333 14.000 20.000
+	EXT(S1, 'CON \eD0 \eD1 \eD2 \eD3 \eD4\n')		; #Expect 75.000 0.500 0.333 14.000 20.000
 	SET(R5, NEGATED)
 	SET(R6, MODULUS)
 	SET(R7, BASES)
 	SET(R8, ROUNDED)
 	SET(R9, THIRD * 3)
-	EXT(S1, '\eD5 \eD6 \eD7 \eD8 \eD9\n')		; #Expect -6.000 6.000 0.000 0.002 0.999
+	EXT(S1, 'CON \eD5 \eD6 \eD7 \eD8 \eD9\n')		; #Expect -6.000 6.000 0.000 0.002 0.999
 
 	; data labels are cell indices: T0 is 0, T1 is 1, BUF is 2 to 5
 	SET(R0, BUF + 1)
@@ -36,12 +36,12 @@ RCD(T)
 	SVD(R1, BUF + SIZE)
 	LDD(R3, BUF + SIZE)
 	LDD(R4, 1)
-	EXT(S1, '\eD0 \eD1 \eD2 \eD3 \eD4\n')		; #Expect 3.000 6.000 2.000 6.000 2.000
+	EXT(S1, 'CON \eD0 \eD1 \eD2 \eD3 \eD4\n')		; #Expect 3.000 6.000 2.000 6.000 2.000
 
 	SET(R0, ( ( 1 + 2 ) * ( 3 - 1 ) ) / 4)
 	SET(R1, -SIZE)
 	SET(R2, --SIZE)
-	EXT(S1, '\eD0 \eD1 \eD2\n')			; #Expect 1.500 -3.000 3.000
+	EXT(S1, 'CON \eD0 \eD1 \eD2\n')			; #Expect 1.500 -3.000 3.000
 
 	BRS(B1)						; #Expect local 10.000
 	BRS(B2)						; #Expect local 20.000
@@ -50,14 +50,14 @@ RCD(T)
 BGN(B1)
 	EQU(_K, 10)
 	SET(R0, _K)
-	EXT(S1, 'local \eD0\n')
+	EXT(S1, 'CON local \eD0\n')
 	RTN
 END(B1)
 
 BGN(B2)
 	EQU(_K, SIZE * 6 + 2)
 	SET(R0, _K)
-	EXT(S1, 'local \eD0\n')
+	EXT(S1, 'CON local \eD0\n')
 	RTN
 END(B2)
 
