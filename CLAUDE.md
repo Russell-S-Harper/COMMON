@@ -25,6 +25,7 @@ Tests are `.cmn` programs whose comments carry directives: `; #Expect <line>` (e
 ## v2 constraints
 
 * **Portability to cc65 and oscar64:** `src/` may use integer types of 32 bits at most and no floating point (`make portable` checks this). Declarations go at the start of a block (`-Wdeclaration-after-statement`). Assume `int` may be 16 bits: use `int32_t`/`uint32_t` for anything larger, and cast to unsigned before shifting bytes into the high bits. `tests/number_check.c` is host-only and may use 64-bit types to verify `src/number.c`.
+* Never pass `x` in the same argument list as a call that writes it, as in `f(g(&x), x)`. C leaves argument order unspecified, and gcc reads `x` first. This has caused two bugs here. Call `g` in its own statement.
 * A number is an `int32_t` holding value × 1000. `INT32_MIN` is `CMN_INVALID`, the result of an overflow, and using it as an arithmetic operand is a run-time error. 64-bit intermediates for MUL and DIV are emulated with a pair of `uint32_t`.
 * Strings are read-only by design. They exist only in the string pool, as `EXT` arguments. Don't add instructions that write to strings or that address memory outside the data cells.
 * `src/opcodes.h` is shared by the compiler and the interpreter: the encodings, the flags and the `.cbc` header layout. Change both sides together and update `v2/README.md`.
@@ -33,7 +34,7 @@ Tests are `.cmn` programs whose comments carry directives: `; #Expect <line>` (e
 
 ## v2 architecture
 
-`cmnc.c` is a two-pass, line-based assembler for v1's macro-call syntax (`SET(R0, 1.5)`, `RCD/RDT/BGN/END`, `DEF`, `RES`). Pass 1 assigns label values and pass 2 emits code; pass 2 runs only if pass 1 had no errors. Labels have kinds (code, data, reserved, string). `RES` cells are numbered after all `DEF` cells, so a reserved label resolves to `preset_total + offset`. Names that start with `_` are scoped to the innermost block and are searched outwards from there.
+`cmnc.c` is a two-pass, line-based assembler for v1's macro-call syntax (`SET(R0, 1.5)`, `RCD/RDT/BGN/END`, `DEF`, `RES`). Pass 1 assigns label values and pass 2 emits code; pass 2 runs only if pass 1 had no errors. Labels have kinds (code, data, reserved, string). `RES` cells are numbered after all `DEF` cells, so a reserved label resolves to `preset_total + offset`. Names that start with `_` are scoped to the innermost block and are searched outwards from there. Expressions (`value()` and the `expr`/`term`/`unary`/`primary` functions) use `number.c` arithmetic so they match the VM exactly. `EQU` constants record their definition line, and using one before that line is an error, so constant values are final after pass 1.
 
 `vm.c` gives `cmn_load` (checks the image and allocates the data cells), `cmn_step` and `cmn_run`. Every fetch, register, stack, data index and string offset is bounds-checked, and each failure returns a `CMN_E_*` status.
 

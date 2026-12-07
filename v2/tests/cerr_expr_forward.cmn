@@ -1,0 +1,5 @@
+RCD(T)
+	SET(R0, LATER)		; #CompileError 'LATER' is used before its definition
+	ESC
+END(T)
+EQU(LATER, 1)

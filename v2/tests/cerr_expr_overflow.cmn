@@ -1,0 +1,4 @@
+EQU(BIG, 2000000 * 2)	; #CompileError overflow in expression '2000000 * 2'
+RCD(T)
+	ESC
+END(T)

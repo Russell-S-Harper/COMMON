@@ -4,7 +4,7 @@ A rewrite of v1 in portable C. Like v1, it is a small interpreted byte-code lang
 
 * Numbers are **fixed decimal**: a 32-bit integer that holds the value × 1000. For example, `32889` represents 32.889. The range is ±2147483.647.
 * The interpreter is **C** that uses no integer type wider than 32 bits and no floating point, so it can be ported to cc65 or oscar64. Wider products and quotients are built from 32-bit halves in `src/number.c`.
-* A **compiler** (`cmnc`) turns source into byte code, so `cpp`, `xa`, re2c, flex and bison are no longer needed.
+* A **compiler** (`cmnc`) turns source into byte code, with constants and expressions built in, so `cpp`, `xa`, re2c, flex and bison are no longer needed.
 * Byte code is **fully relocatable**: branches are PC-relative, data is addressed by cell index, and strings by offset into a read-only pool.
 
 ## Build and test
@@ -59,15 +59,24 @@ These are the same as v1 (see `src/opcodes.h` for the encodings), with these cha
     END(HELPER)
     END(MAIN)
 
+    EQU(SIZE, 10)                   ; constant
+
     RDT(_)                          ; data block
             DEF(RATE, 0.075)        ; preset number cell
             DEF(MSG, 'hello\n')     ; read-only string
-    BUF     RES(10)                 ; ten cells, set to zero
+    BUF     RES(SIZE)               ; ten cells, set to zero
     END(_)
 
 * A name in column 0 is a label, unless `(` follows it directly, as in `RCD(MAIN)`.
 * Names that start with `_` are local to the innermost block and are visible in the blocks nested inside it. Other names are global. A top-level block named `_…` is anonymous.
 * `SET(r, LABEL)` gives the cell index of a data label, for use with `LDI` and `SVI`. Cells are numbered with all preset (`DEF`) cells first, then all reserved (`RES`) cells.
+* `EQU(NAME, expression)` defines a constant. It is allowed anywhere, and `_` names are scoped like labels. A constant must be defined **before** it is used, as in C.
+* Expressions are allowed wherever a number is: `SET`, `DEF`, `RES`, `EQU`, and the index of `LDD`/`SVD`.
+  * They use `+ - * / %` with the usual precedence, unary `-` and `+`, and parentheses.
+  * Arithmetic is the interpreter's own, rounding included, so a constant expression gives exactly what the same calculation gives at run time.
+  * Where an operand is expected, `%` and `&` start binary and octal literals. Where an operator is expected, `%` is modulus.
+  * These are compile errors: overflow, division by zero, a nonzero result that rounds to zero, and an `LDD`/`SVD` index outside the data.
+* `EQU` and `RES` allow only numbers and constants defined earlier. `SET`, `DEF` and `LDD`/`SVD` also allow data labels, which stand for their cell index. For example, `LDD(R0, BUF + 2)` reads the third cell of `BUF`.
 * String escapes are `\n`, `\t`, `\r`, `\\`, `\'`, `\"` and `\e`.
 * Test directives in comments are read by `tests/run.sh`: `#Expect line`, `#ExpectError text`, `#ExpectAbort text`, `#CompileError text` and `#Input line`.
 

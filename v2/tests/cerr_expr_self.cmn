@@ -1,0 +1,4 @@
+EQU(A, A + 1)		; #CompileError 'A' is not a constant defined earlier
+RCD(T)
+	ESC
+END(T)

@@ -1,0 +1,4 @@
+EQU(TINY, 0.001 / 3)	; #CompileError result rounds to zero
+RCD(T)
+	ESC
+END(T)
