@@ -16,6 +16,8 @@ Run these from `v2/`:
     make                  # bin/cmnc (compiler), bin/cmn (interpreter)
     make test             # bin/number_check, then tests/run.sh over every tests/*.cmn
     make portable         # grep guard: no 64-bit or floating point types in src/
+    make cx16             # bin/CMN.PRG for the Commander X16 (cc65, CC65_HOME=~/Workspace/tools/cc65)
+    make test6502         # the full test suite on a 6502 build of cmn in sim65; run after changing src/
     tests/run.sh tests/stack.cmn          # run one test
     bin/cmnc -l -o /tmp/x.cbc prog.cmn    # listing with offsets and bytes
     bin/cmn -t prog.cbc                   # trace registers after each instruction
@@ -24,7 +26,7 @@ Tests are `.cmn` programs whose comments carry directives: `; #Expect <line>` (e
 
 ## v2 constraints
 
-* **Portability to cc65 and oscar64:** `src/` may use integer types of 32 bits at most and no floating point (`make portable` checks this). Declarations go at the start of a block (`-Wdeclaration-after-statement`). Assume `int` may be 16 bits: use `int32_t`/`uint32_t` for anything larger, and cast to unsigned before shifting bytes into the high bits. `tests/number_check.c` is host-only and may use 64-bit types to verify `src/number.c`.
+* **Portability to cc65 and oscar64:** the primary target is the Commander X16. `make test6502` is the real check: it runs every test on cc65-compiled 6502 code. Beyond that, `src/` may use integer types of 32 bits at most and no floating point (`make portable` checks this). Declarations go at the start of a block (`-Wdeclaration-after-statement`). Assume `int` may be 16 bits: use `int32_t`/`uint32_t` for anything larger, and cast to unsigned before shifting bytes into the high bits. `tests/number_check.c` is host-only and may use 64-bit types to verify `src/number.c`.
 * Never pass `x` in the same argument list as a call that writes it, as in `f(g(&x), x)`. C leaves argument order unspecified, and gcc reads `x` first. This has caused two bugs here. Call `g` in its own statement.
 * A number is an `int32_t` holding value × 1000. `INT32_MIN` is `CMN_INVALID`, the result of an overflow, and using it as an arithmetic operand is a run-time error. 64-bit intermediates for MUL and DIV are emulated with a pair of `uint32_t`.
 * Strings are read-only by design. They exist only in the string pool, as `EXT` arguments. Don't add instructions that write to strings or that address memory outside the data cells.

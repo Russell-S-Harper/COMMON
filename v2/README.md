@@ -12,11 +12,15 @@ A rewrite of v1 in portable C. Like v1, it is a small interpreted byte-code lang
     make            # bin/cmnc (compiler) and bin/cmn (interpreter)
     make test       # number library check, then every tests/*.cmn
     make portable   # fail if any source uses 64-bit or floating point types
+    make cx16       # bin/CMN.PRG, the interpreter for the Commander X16 (cc65)
+    make test6502   # the test suite on a 6502 build of cmn, run in cc65's sim65
     make clean
 
     bin/cmnc [-l] [-o out.cbc] prog.cmn     # -l prints a listing
     bin/cmn [-t] [-l log] [-d data] prog.cbc   # -t traces registers to stderr
     tests/run.sh tests/demo.cmn             # run selected tests
+
+The cc65 targets use `CC65_HOME`, which defaults to `~/Workspace/tools/cc65` and must hold `bin/`, `include/`, `lib/` and `cfg/`. Override it with `make cx16 CC65_HOME=/opt/cc65`. Only the interpreter is built for 6502 targets: compile programs with `bin/cmnc` on the host and copy the `.cbc` files over, since byte code is portable. Build with `-DCMN_NO_CLOCK` for a target without a clock. Log timestamps are then `0000-00-00T00:00:00Z`.
 
 `cmn` exits with status 0 after `ESC`, 1 for usage or file problems, 2 for a run-time error, and 3 after `S9 ABORT`. Errors and abort messages are reported on stderr with the program counter.
 

@@ -19,7 +19,7 @@
 
 cd "$(dirname "$0")/.." || exit 1
 CMNC=bin/cmnc
-CMN=bin/cmn
+CMN=${CMN:-bin/cmn}
 pass=0
 fail=0
 
