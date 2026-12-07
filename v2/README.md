@@ -125,9 +125,25 @@ The operation comes first. Then come `\eRn` references separated by spaces, with
 | `ROUND[.p]` | Round to nearest, halfway cases to even |
 | `FRAC` | Fractional part, `x - INT(x)`, with the sign of `x` |
 
+### S3: data cells
+
+```
+EXT(S3, 'COPY \eR0 \eR1 \eR2')   ; copy R2 cells from index R1 to index R0
+```
+
+The operation comes first. Then come three `\eRn` references, with the destination or result first. Indices and counts are `int()` of the register, as with `LDI`. A range that doesn't lie inside the data is a run-time error, and a count of zero does nothing.
+
+| Operation | Result |
+|---|---|
+| `COPY \eRt \eRf \eRn` | Copy `Rn` cells from index `Rf` to index `Rt`. Overlapping ranges are copied correctly. |
+| `FILL \eRt \eRv \eRn` | Set `Rn` cells from index `Rt` to `Rv` |
+| `SUM \eRr \eRf \eRn` | `Rr` is the sum of `Rn` cells from index `Rf`. Clears O and U, or sets O and stores the invalid value on overflow. An invalid cell is a run-time error. |
+
+`COPY` and `FILL` leave the flags unchanged.
+
 ### Slots
 
-`S0`–`S9` are functions 0–9 and `U0`–`U9` are 15–6, the same mapping as v1. `S3`–`S9` are free. A host installs functions in `vm->fn[]`, and `cmn_system()` installs the standard ones.
+`S0`–`S9` are functions 0–9 and `U0`–`U9` are 15–6, the same mapping as v1. `S4`–`S9` are free. A host installs functions in `vm->fn[]`, and `cmn_system()` installs the standard ones.
 
 ## Byte-code file (`.cbc`)
 

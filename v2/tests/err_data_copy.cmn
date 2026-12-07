@@ -1,0 +1,10 @@
+RCD(T)
+	SET(R0, 8)
+	SET(R1, 0)
+	SET(R2, 5)
+	EXT(S3, 'COPY \eR1 \eR0 \eR2')	; #ExpectError data index out of range
+	ESC
+END(T)
+RDT(_)
+X	RES(10)
+END(_)

@@ -1,0 +1,4 @@
+RCD(T)
+	EXT(S3, 'COPY \eR0 \eR1')	; #CompileError bad format in string for S3
+	ESC
+END(T)
