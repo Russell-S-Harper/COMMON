@@ -1,0 +1,72 @@
+; Fixed decimal arithmetic: three decimal places, MUL and DIV use banker's rounding
+
+RCD(ARITHMETIC)
+
+	SET(R0, 1.5)
+	SET(R1, -0.25)
+	ADD(R2, R0, R1)
+	SUB(R3, R1, R0)
+	EXT(S1, 'add \eD2 sub \eD3\n')			; #Expect add 1.250 sub -1.750
+
+	SET(R0, 2)
+	SET(R1, 3)
+	DIV(R2, R0, R1)
+	DIV(R3, R1, R0)
+	SET(R4, -2)
+	DIV(R5, R4, R1)
+	SET(R6, 1000000)
+	DIV(R7, R6, R1)
+	EXT(S1, 'div \eD2 \eD3 \eD5 \eD7\n')		; #Expect div 0.667 1.500 -0.667 333333.333
+
+	; halfway cases round to even
+	SET(R0, 0.5)
+	SET(R1, 0.003)
+	MUL(R2, R1, R0)
+	SET(R1, 0.005)
+	MUL(R3, R1, R0)
+	SET(R1, 0.007)
+	MUL(R4, R1, R0)
+	SET(R1, -0.003)
+	MUL(R5, R1, R0)
+	EXT(S1, 'mul half \eD2 \eD3 \eD4 \eD5\n')	; #Expect mul half 0.002 0.002 0.004 -0.002
+
+	SET(R0, 2)
+	SET(R1, 0.003)
+	DIV(R2, R1, R0)
+	SET(R1, 0.005)
+	DIV(R3, R1, R0)
+	EXT(S1, 'div half \eD2 \eD3\n')			; #Expect div half 0.002 0.002
+
+	; sign of the result follows the dividend
+	SET(R0, 7)
+	SET(R1, 2)
+	MOD(R2, R0, R1)
+	SET(R3, -7)
+	MOD(R4, R3, R1)
+	SET(R5, -2)
+	MOD(R6, R0, R5)
+	SET(R7, 5.5)
+	MOD(R8, R7, R1)
+	EXT(S1, 'mod \eD2 \eD4 \eD6 \eD8\n')		; #Expect mod 1.000 -1.000 1.000 1.500
+
+	SET(R0, 1000)
+	SET(R1, 2000)
+	MUL(R2, R0, R1)
+	SET(R3, 1234.567)
+	MUL(R4, R3, R0)
+	SET(R5, -1.5)
+	SET(R6, 1.5)
+	MUL(R7, R5, R6)
+	SET(R8, 1463.463)
+	MUL(R9, R8, R8)
+	EXT(S1, 'mul \eD2 \eD4 \eD7 \eD9\n')		; #Expect mul 2000000.000 1234567.000 -2.250 2141723.952
+
+	SET(R0, -0.5)
+	INR(R0)
+	CPR(R1, R0)
+	DCR(R0)
+	DCR(R0)
+	EXT(S1, 'inr dcr \eD1 \eD0\n')			; #Expect inr dcr 0.500 -1.500
+	ESC
+
+END(ARITHMETIC)

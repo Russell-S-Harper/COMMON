@@ -1,0 +1,8 @@
+RCD(T)
+	SET(R0, 2)
+	LDI(R1, R0)			; #ExpectError data index out of range
+	ESC
+END(T)
+RDT(_)
+X	RES(2)
+END(_)

@@ -1,0 +1,113 @@
+# COMMON v2
+
+A rewrite of v1 in portable C. Like v1, it is a small interpreted byte-code language inspired by SWEET16. These things changed:
+
+* Numbers are **fixed decimal**: a 32-bit integer that holds the value × 1000. For example, `32889` represents 32.889. The range is ±2147483.647.
+* The interpreter is **C** that uses no integer type wider than 32 bits and no floating point, so it can be ported to cc65 or oscar64. Wider products and quotients are built from 32-bit halves in `src/number.c`.
+* A **compiler** (`cmnc`) turns source into byte code, so `cpp`, `xa`, re2c, flex and bison are no longer needed.
+* Byte code is **fully relocatable**: branches are PC-relative, data is addressed by cell index, and strings by offset into a read-only pool.
+
+## Build and test
+
+    make            # bin/cmnc (compiler) and bin/cmn (interpreter)
+    make test       # number library check, then every tests/*.cmn
+    make portable   # fail if any source uses 64-bit or floating point types
+    make clean
+
+    bin/cmnc [-l] [-o out.cbc] prog.cmn     # -l prints a listing
+    bin/cmn [-t] prog.cbc                   # -t traces registers to stderr
+    tests/run.sh tests/demo.cmn             # run selected tests
+
+`cmn` exits with status 0 after `ESC`, 1 for usage or file problems, and 2 for a run-time error. Run-time errors are reported with the program counter.
+
+## Numbers
+
+* `SET` literals and `DEF` values may be decimal, `$`hex, `&`octal or `%`binary, all with optional fractions: `1000.25`, `$3E8.40`, `&1750.2` and `%1111101000.01` are the same value. A literal is rounded to three decimal places, half away from zero.
+* `MUL` and `DIV` round half to even (banker's rounding), as v1 did.
+* `MOD` gives a result with the dividend's sign, as C does: `-7 % 2 = -1`.
+* **Overflow** sets the O flag, and the register receives the *invalid* value, printed as `?`. Using an invalid value as an operand of arithmetic, `TST`, `CMR`, `LDI` or `SVI` is a run-time error. Copying, pushing and storing it is allowed.
+* **Underflow** sets the U flag. It happens when `MUL` or `DIV` of nonzero operands rounds to zero.
+* Every arithmetic instruction, including `INR` and `DCR`, sets or clears both O and U.
+
+## Instructions
+
+These are the same as v1 (see `src/opcodes.h` for the encodings), with these changes:
+
+| v1 | v2 |
+|---|---|
+| `ESC` escapes to 6502 code | `ESC` stops the program and returns to the host |
+| `LDD`/`SVD` use an absolute address | `LDD(r, label)`/`SVD(r, label)` use a data cell |
+| `EXT(f)` is one byte | `EXT(f, string)`: function `f` with a string argument |
+| `CMN`, `BRK` | not needed |
+| register stack holds about 60 numbers | 256 numbers, 64 nested calls (`CMN_STACK`, `CMN_CALLS`) |
+
+## Source
+
+    ; comment
+    RCD(MAIN)                       ; code block; the first one is the entry point
+            SET(R0, 1.5)
+            LDD(R1, RATE)
+            MUL(R2, R0, R1)
+            EXT(S1, 'total \eD2\n')
+            BRS(HELPER)
+            ESC
+    BGN(HELPER)                     ; nested block: a scope for _ labels
+    _1      DCR(R0)
+            TST(R0)
+            BRP(_1)
+            RTN
+    END(HELPER)
+    END(MAIN)
+
+    RDT(_)                          ; data block
+            DEF(RATE, 0.075)        ; preset number cell
+            DEF(MSG, 'hello\n')     ; read-only string
+    BUF     RES(10)                 ; ten cells, set to zero
+    END(_)
+
+* A name in column 0 is a label, unless `(` follows it directly, as in `RCD(MAIN)`.
+* Names that start with `_` are local to the innermost block and are visible in the blocks nested inside it. Other names are global. A top-level block named `_…` is anonymous.
+* `SET(r, LABEL)` gives the cell index of a data label, for use with `LDI` and `SVI`. Cells are numbered with all preset (`DEF`) cells first, then all reserved (`RES`) cells.
+* String escapes are `\n`, `\t`, `\r`, `\\`, `\'`, `\"` and `\e`.
+* Test directives in comments are read by `tests/run.sh`: `#Expect line`, `#ExpectError text` and `#CompileError text`.
+
+## Strings and system functions
+
+Strings are deliberately read-only. No instruction can write to them, and they can be used only as the argument of `EXT`. A function's string mixes literal text with register references: `\e`, then a format letter, then a register digit.
+
+| Function | Purpose |
+|---|---|
+| `S1` | Output the string, substituting register references |
+
+| Format | Meaning |
+|---|---|
+| `D` | Decimal: leading `-` if negative, no padding or separators, `.` decimal point, three places |
+
+`S0`–`S9` are functions 0–9 and `U0`–`U9` are 15–6, the same mapping as v1. A host installs functions in `vm->fn[]`. `cmn_system()` installs the standard ones.
+
+## Byte-code file (`.cbc`)
+
+Each value is 16 bits, little-endian:
+
+| Offset | Size | Contents |
+|---|---|---|
+| 0 | 4 | magic `C` `M` `N` `0x02` |
+| 4 | 2 | code length |
+| 6 | 2 | entry point (offset into code) |
+| 8 | 2 | preset data cells |
+| 10 | 2 | reserved (zeroed) data cells |
+| 12 | 2 | string pool length |
+| 14 | 2 | zero |
+| 16 | | code, preset cells (4 bytes each, little-endian), string pool |
+
+The loader checks that the sizes match the file and that the string pool ends with NUL. At run time, every code fetch, data index, string offset, register and stack access is bounds-checked.
+
+## Layout
+
+* `src/number.[ch]`: fixed-decimal arithmetic, parsing and formatting (shared)
+* `src/opcodes.h`: encodings, flags and the file format (shared)
+* `src/cmnc.c`: the compiler
+* `src/vm.[ch]`: the interpreter core, with no I/O
+* `src/system.c`: the system functions
+* `src/cmn.c`: the hosted interpreter (file loading, tracing)
+* `tests/`: test programs, `run.sh`, and `number_check.c`, a host-only check against 64-bit arithmetic

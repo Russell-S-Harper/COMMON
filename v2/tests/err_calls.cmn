@@ -1,0 +1,3 @@
+RCD(T)
+_1	BRS(_1)				; #ExpectError subroutine nesting too deep
+END(T)

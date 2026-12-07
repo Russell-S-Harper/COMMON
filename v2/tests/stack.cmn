@@ -1,0 +1,52 @@
+; Register stack (PSH, POP, EXC) and recursion
+
+RCD(STACK)
+
+	SET(R0, 1)
+	SET(R1, 2)
+	SET(R2, 3)
+	PSH(R0)
+	PSH(R1)
+	PSH(R2)
+	SET(R3, 9)
+	EXC(R3)
+	POP(R4)
+	POP(R5)
+	POP(R6)
+	EXT(S1, 'stack \eD3 \eD4 \eD5 \eD6\n')	; #Expect stack 3.000 9.000 2.000 1.000
+
+	; 200 numbers on the stack (v1 held about 60)
+	SET(R0, 200)
+_1	PSH(R0)
+	DCR(R0)
+	TST(R0)
+	BRP(_1)
+	SET(R1, 0)
+	SET(R2, 200)
+_2	POP(R0)
+	ADD(R1, R1, R0)
+	DCR(R2)
+	TST(R2)
+	BRP(_2)
+	EXT(S1, 'sum \eD1\n')				; #Expect sum 20100.000
+
+	; recursive sum 1..40
+	SET(R0, 40)
+	BRS(RSUM)
+	EXT(S1, 'recursive \eD1\n')			; #Expect recursive 820.000
+	ESC
+
+; R1 <- 1 + 2 + ... + R0, R0 >= 1
+BGN(RSUM)
+	SET(R1, 1)
+	CMR(R0, R1)
+	BRE(_1)
+	PSH(R0)
+	DCR(R0)
+	BRS(RSUM)
+	POP(R0)
+	ADD(R1, R1, R0)
+_1	RTN
+END(RSUM)
+
+END(STACK)
