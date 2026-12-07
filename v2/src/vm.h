@@ -30,6 +30,7 @@
 #define CMN_E_NO_FUNCTION	14
 #define CMN_E_BAD_FORMAT	15
 #define CMN_E_IO		16
+#define CMN_E_BAD_OPERATION	17
 
 typedef struct CMN_VM CMN_VM;
 
@@ -66,7 +67,22 @@ int cmn_run(CMN_VM *vm);
 
 const char *cmn_error(int status);
 
+/*
+	System functions. Each one, called with vm == 0, only checks its
+	string; the compiler uses this to reject bad strings early.
+*/
+extern const CMN_FUNCTION cmn_functions[CMN_FUNCTIONS];
+
 /* Install the standard system functions */
 void cmn_system(CMN_VM *vm);
+
+/* A register reference in a string: \e [,] [width] [.places] letter digit */
+#define CMN_NO_PLACES	255
+typedef struct {
+	uint8_t comma, width, places, letter, reg;
+} CMN_REF;
+
+/* Parse the reference at *s (which points at the escape), advancing *s */
+int cmn_reference(const char **s, CMN_REF *ref);
 
 #endif /* VM_H */

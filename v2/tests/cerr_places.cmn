@@ -1,0 +1,4 @@
+RCD(T)
+	EXT(S1, '\e.4D0')	; #CompileError \e must be followed by
+	ESC
+END(T)

@@ -312,7 +312,8 @@ static const char *const messages[] = {
 	"string offset out of range",
 	"undefined function",
 	"bad format in string",
-	"input/output error"
+	"input/output error",
+	"unknown operation in string"
 };
 
 const char *cmn_error(int status)

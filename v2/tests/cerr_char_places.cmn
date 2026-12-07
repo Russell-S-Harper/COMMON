@@ -1,0 +1,4 @@
+RCD(T)
+	EXT(S1, '\e.2C0')	; #CompileError bad format in string for S1
+	ESC
+END(T)

@@ -55,6 +55,82 @@ static int expect(int64_t q, int negative, int nonzero, int32_t *r)
 
 static int failures;
 
+/* Reference rounding of v to places using 64-bit arithmetic */
+static int ref_round(int32_t v, int places, int mode, int32_t *r)
+{
+	static const int64_t div[] = {1000, 100, 10, 1};
+	int64_t d = div[places], m = llabs((int64_t)v), q = m / d, rem = m % d, res;
+
+	if (rem) {
+		if (mode == ROUND_FLOOR && v < 0) ++q;
+		if (mode == ROUND_CEIL && v > 0) ++q;
+		if (mode == ROUND_EVEN) q = round_div(m, d);
+	}
+	res = q * d;
+	return expect(res, v < 0, 0, r);
+}
+
+/* Reference square root: nearest integer to sqrt(v * 1000) */
+static int ref_sqrt(int32_t v, int32_t *r)
+{
+	uint64_t n, s, lo, hi;
+
+	if (v < 0) {
+		*r = CMN_INVALID;
+		return NUM_DOMAIN;
+	}
+	n = (uint64_t)v * 1000;
+	for (lo = 0, hi = 1 << 22; lo < hi; ) {	/* largest s with s*s <= n */
+		s = (lo + hi + 1) / 2;
+		if (s * s <= n) lo = s; else hi = s - 1;
+	}
+	s = lo;
+	/* nearest: compare n with (s + 0.5)^2 = s*s + s + 0.25 */
+	if (n > s * s + s)
+		++s;
+	*r = (int32_t)s;
+	return NUM_OK;
+}
+
+/* Check cmn_format_places against the reference rounding */
+static void check_format(int32_t v, int places)
+{
+	static const int64_t div[] = {1000, 100, 10, 1};
+	char plain[CMN_FORMAT_LEN], commas[CMN_FORMAT_LEN], stripped[CMN_FORMAT_LEN], want[32];
+	int64_t q = round_div(llabs((int64_t)v), div[places]), p10 = 1000 / div[places];
+	char *o = stripped, *point;
+	const char *c;
+	int k, digits;
+
+	cmn_format_places(v, places, 0, plain);
+	cmn_format_places(v, places, 1, commas);
+	if (places)
+		snprintf(want, sizeof(want), "%s%lld.%0*lld", (q && v < 0) ? "-" : "",
+			(long long)(q / p10), places, (long long)(q % p10));
+	else
+		snprintf(want, sizeof(want), "%s%lld", (q && v < 0) ? "-" : "", (long long)q);
+	for (c = commas; *c; ++c)
+		if (*c != ',')
+			*o++ = *c;
+	*o = '\0';
+	/* commas must sit every three digits to the left of the point */
+	point = strchr(commas, '.');
+	digits = 0;
+	k = 1;
+	for (c = (point ? point : commas + strlen(commas)) - 1; c >= commas && *c != '-'; --c) {
+		if (*c == ',') {
+			if (digits % 3) k = 0;
+		} else {
+			++digits;
+			if (digits % 3 == 1 && digits > 1 && c[1] != ',') k = 0;
+		}
+	}
+	if (strcmp(plain, want) || strcmp(stripped, plain) || !k) {
+		if (failures++ < 20)
+			printf("format(%d, %d): got '%s' and '%s', expected '%s'\n", v, places, plain, commas, want);
+	}
+}
+
 static void check(const char *op, int32_t a, int32_t b, int s, int32_t r, int es, int32_t er)
 {
 	if (s != es || (s != NUM_DIVZERO && r != er)) {
@@ -105,6 +181,16 @@ int main(void)
 		else
 			es = NUM_OK, er = a % b;
 		check("mod", a, b, s, r, es, er);
+
+		for (es = 0; es < 16; ++es) {
+			s = cmn_round(a, es % 4, es / 4, &r);
+			int rs = ref_round(a, es % 4, es / 4, &er);
+			check("round", a, es, s, r, rs, er);
+		}
+		s = cmn_sqrt(a, &r);
+		es = ref_sqrt(a, &er);
+		check("sqrt", a, 0, s, r, es, er);
+		check_format(a, (int)(next() % 4));
 
 		/* format and parse round trip */
 		cmn_format(a, buf);

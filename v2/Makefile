@@ -8,8 +8,8 @@ SRC	= src
 
 all: $(BIN)/cmnc $(BIN)/cmn
 
-$(BIN)/cmnc: $(SRC)/cmnc.c $(SRC)/number.c $(SRC)/number.h $(SRC)/opcodes.h | $(BIN)
-	$(CC) $(CFLAGS) -o $@ $(SRC)/cmnc.c $(SRC)/number.c
+$(BIN)/cmnc: $(SRC)/cmnc.c $(SRC)/system.c $(SRC)/vm.c $(SRC)/number.c $(SRC)/vm.h $(SRC)/number.h $(SRC)/opcodes.h | $(BIN)
+	$(CC) $(CFLAGS) -o $@ $(SRC)/cmnc.c $(SRC)/system.c $(SRC)/vm.c $(SRC)/number.c
 
 $(BIN)/cmn: $(SRC)/cmn.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c $(SRC)/vm.h $(SRC)/number.h $(SRC)/opcodes.h | $(BIN)
 	$(CC) $(CFLAGS) -o $@ $(SRC)/cmn.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c
