@@ -54,12 +54,20 @@
 					is a run-time error
 
 		COPY and FILL leave the flags unchanged.
+
+	S9	control:
+
+		ABORT [message]		stop the program with CMN_ABORT; the
+					message follows the rules for S1 and is
+					left in vm->message for the host to print
+					with cmn_print
 */
 
 #include <stdio.h>
 #include <string.h>
 #include "number.h"
 #include "vm.h"
+#include "system.h"
 
 #define INPUT_LINE	128
 
@@ -217,15 +225,15 @@ static size_t utf8(int32_t v, char *buf)
 	return 4;
 }
 
-static int pad(size_t len, uint8_t width)
+static int pad(size_t len, uint8_t width, FILE *f)
 {
 	for (; len < width; ++len)
-		if (putchar(' ') == EOF)
+		if (putc(' ', f) == EOF)
 			return CMN_E_IO;
 	return CMN_CONTINUE;
 }
 
-static int output(CMN_VM *vm, const char *s)
+int cmn_print(CMN_VM *vm, const char *s, FILE *f)
 {
 	char buf[CMN_FORMAT_LEN];
 	CMN_REF ref;
@@ -234,7 +242,7 @@ static int output(CMN_VM *vm, const char *s)
 
 	while (*s) {
 		if (*s != CMN_ESCAPE) {
-			if (vm && putchar(*s) == EOF)
+			if (vm && putc(*s, f) == EOF)
 				return CMN_E_IO;
 			++s;
 			continue;
@@ -248,9 +256,9 @@ static int output(CMN_VM *vm, const char *s)
 				continue;
 			len = utf8(vm->r[ref.reg], buf);
 			/* one character, however many bytes */
-			if ((st = pad(1, ref.width)) != 0)
+			if ((st = pad(1, ref.width, f)) != 0)
 				return st;
-			if (fwrite(buf, 1, len, stdout) != len)
+			if (fwrite(buf, 1, len, f) != len)
 				return CMN_E_IO;
 			continue;
 		}
@@ -260,12 +268,17 @@ static int output(CMN_VM *vm, const char *s)
 			continue;
 		cmn_format_places(vm->r[ref.reg], ref.places == CMN_NO_PLACES ? 3 : ref.places,
 			ref.comma, buf);
-		if ((st = pad(strlen(buf), ref.width)) != 0)
+		if ((st = pad(strlen(buf), ref.width, f)) != 0)
 			return st;
-		if (fputs(buf, stdout) == EOF)
+		if (fputs(buf, f) == EOF)
 			return CMN_E_IO;
 	}
 	return CMN_CONTINUE;
+}
+
+static int output(CMN_VM *vm, const char *s)
+{
+	return cmn_print(vm, s, stdout);
 }
 
 /* Operations named in S2 and S3 strings */
@@ -420,7 +433,26 @@ static int data(CMN_VM *vm, const char *s)
 	return CMN_CONTINUE;
 }
 
-const CMN_FUNCTION cmn_functions[CMN_FUNCTIONS] = {input, output, math, data};
+/* S9 control: ABORT, optionally followed by a space and a message */
+static int control(CMN_VM *vm, const char *s)
+{
+	int st;
+
+	if (strncmp(s, "ABORT", 5) || (s[5] >= 'A' && s[5] <= 'Z'))
+		return CMN_E_BAD_OPERATION;
+	s += 5;
+	if (*s && *s++ != ' ')
+		return CMN_E_BAD_FORMAT;
+	/* the message follows the rules for S1 output */
+	if ((st = cmn_print(0, s, 0)) != 0 || !vm)
+		return st;
+	vm->message = s;
+	return CMN_ABORT;
+}
+
+const CMN_FUNCTION cmn_functions[CMN_FUNCTIONS] = {
+	input, output, math, data, 0, 0, 0, 0, 0, control
+};
 
 void cmn_system(CMN_VM *vm)
 {

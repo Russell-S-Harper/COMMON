@@ -20,7 +20,7 @@ Run these from `v2/`:
     bin/cmnc -l -o /tmp/x.cbc prog.cmn    # listing with offsets and bytes
     bin/cmn -t prog.cbc                   # trace registers after each instruction
 
-Tests are `.cmn` programs whose comments carry directives: `; #Expect <line>` (expected stdout lines, in source order), `; #ExpectError <text>` (run must fail with exit 2), `; #CompileError <text>` and `; #Input <line>` (stdin lines, in order; with none, stdin is empty). To add a test, add a `.cmn` file. Work out the expected values independently: don't copy them from the interpreter's output.
+Tests are `.cmn` programs whose comments carry directives: `; #Expect <line>` (expected stdout lines, in source order), `; #ExpectError <text>` (run must fail with exit 2), `; #ExpectAbort <text>` (run must stop with S9 ABORT, exit 3), `; #CompileError <text>` and `; #Input <line>` (stdin lines, in order; with none, stdin is empty). To add a test, add a `.cmn` file. Work out the expected values independently: don't copy them from the interpreter's output.
 
 ## v2 constraints
 
@@ -29,7 +29,7 @@ Tests are `.cmn` programs whose comments carry directives: `; #Expect <line>` (e
 * Strings are read-only by design. They exist only in the string pool, as `EXT` arguments. Don't add instructions that write to strings or that address memory outside the data cells.
 * `src/opcodes.h` is shared by the compiler and the interpreter: the encodings, the flags and the `.cbc` header layout. Change both sides together and update `v2/README.md`.
 * `src/vm.c` has no I/O. All I/O goes through system functions (`src/system.c`, installed into `vm->fn[]`). `src/cmn.c` is the hosted front end.
-* Each slot (`S0` input, `S1` output, `S2` math, `S3` data cells) is a category, and the string names the operation. Every system function must also accept `vm == 0` and then only check its string, with no side effects. `cmnc` links `system.c` and calls the function that way to validate each `EXT` at compile time. S2 and S3 share `operation()`, which parses `NAME[.p] \eRa \eRb ...` against a table.
+* Each slot (`S0` input, `S1` output, `S2` math, `S3` data cells, `S9` control) is a category, and the string names the operation. Every system function must also accept `vm == 0` and then only check its string, with no side effects. `cmnc` links `system.c` and calls the function that way to validate each `EXT` at compile time. S2 and S3 share `operation()`, which parses `NAME[.p] \eRa \eRb ...` against a table.
 
 ## v2 architecture
 

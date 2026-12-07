@@ -31,6 +31,7 @@
 #define CMN_E_BAD_FORMAT	15
 #define CMN_E_IO		16
 #define CMN_E_BAD_OPERATION	17
+#define CMN_ABORT		18	/* stopped by S9 ABORT, see message */
 
 typedef struct CMN_VM CMN_VM;
 
@@ -54,6 +55,7 @@ struct CMN_VM {
 	uint8_t f;
 
 	CMN_FUNCTION fn[CMN_FUNCTIONS];
+	const char *message;	/* set by S9 ABORT */
 };
 
 /* Prepare vm from a byte code image; the image must outlive the vm.

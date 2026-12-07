@@ -18,7 +18,7 @@ A rewrite of v1 in portable C. Like v1, it is a small interpreted byte-code lang
     bin/cmn [-t] prog.cbc                   # -t traces registers to stderr
     tests/run.sh tests/demo.cmn             # run selected tests
 
-`cmn` exits with status 0 after `ESC`, 1 for usage or file problems, and 2 for a run-time error. Run-time errors are reported with the program counter.
+`cmn` exits with status 0 after `ESC`, 1 for usage or file problems, 2 for a run-time error, and 3 after `S9 ABORT`. Errors and abort messages are reported on stderr with the program counter.
 
 ## Numbers
 
@@ -69,7 +69,7 @@ These are the same as v1 (see `src/opcodes.h` for the encodings), with these cha
 * Names that start with `_` are local to the innermost block and are visible in the blocks nested inside it. Other names are global. A top-level block named `_…` is anonymous.
 * `SET(r, LABEL)` gives the cell index of a data label, for use with `LDI` and `SVI`. Cells are numbered with all preset (`DEF`) cells first, then all reserved (`RES`) cells.
 * String escapes are `\n`, `\t`, `\r`, `\\`, `\'`, `\"` and `\e`.
-* Test directives in comments are read by `tests/run.sh`: `#Expect line`, `#ExpectError text`, `#CompileError text` and `#Input line`.
+* Test directives in comments are read by `tests/run.sh`: `#Expect line`, `#ExpectError text`, `#ExpectAbort text`, `#CompileError text` and `#Input line`.
 
 ## Strings and system functions
 
@@ -141,9 +141,17 @@ The operation comes first. Then come three `\eRn` references, with the destinati
 
 `COPY` and `FILL` leave the flags unchanged.
 
+### S9: control
+
+```
+EXT(S9, 'ABORT balance is negative: \eD0')
+```
+
+`ABORT` stops the program. The optional message after it follows the rules for S1. `cmn` prints `prog.cbc: abort at 000C: balance is negative: -5.000` to stderr and exits with status 3. The VM returns `CMN_ABORT` and leaves the message in `vm->message`. A host prints it with `cmn_print()` (`src/system.h`).
+
 ### Slots
 
-`S0`–`S9` are functions 0–9 and `U0`–`U9` are 15–6, the same mapping as v1. `S4`–`S9` are free. A host installs functions in `vm->fn[]`, and `cmn_system()` installs the standard ones.
+`S0`–`S9` are functions 0–9 and `U0`–`U9` are 15–6, the same mapping as v1. `S4`–`S8` are free. A host installs functions in `vm->fn[]`, and `cmn_system()` installs the standard ones.
 
 ## Byte-code file (`.cbc`)
 

@@ -1,0 +1,11 @@
+; S9 ABORT stops the program with exit status 3; the message follows S1 rules
+RCD(T)
+	SET(R0, -5)
+	EXT(S1, 'checking\n')			; #Expect checking
+	TST(R0)
+	BRP(_1)
+	EXT(S9, 'ABORT balance is negative: \eD0 \e.0D0\eC1')
+	; #ExpectAbort abort at 000C: balance is negative: -5.000 -5�
+_1	EXT(S1, 'not reached\n')
+	ESC
+END(T)
