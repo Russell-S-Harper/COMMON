@@ -6,6 +6,8 @@
 #   ; #Expect text        a line the program must print, in order
 #   ; #ExpectError text   the run must fail with text in its error message
 #   ; #CompileError text  compiling must fail with text in its messages
+#   ; #Input text         a line given to the program's input, in order;
+#                         with none, the input is empty
 #
 # With no #ExpectError, the run must stop normally (ESC, exit status 0).
 
@@ -23,6 +25,8 @@ for src in "$@"; do
 	expect=$(sed -n 's/.*#Expect \(.*\)$/\1/p' "$src")
 	run_error=$(sed -n 's/.*#ExpectError \(.*\)$/\1/p' "$src")
 	compile_error=$(sed -n 's/.*#CompileError \(.*\)$/\1/p' "$src")
+	inputs=$(grep -c '#Input' "$src")
+	input=$(sed -n 's/.*#Input\( \(.*\)\)\{0,1\}$/\2/p' "$src")
 	problem=""
 
 	messages=$($CMNC -o "$cbc" "$src" 2>&1)
@@ -38,7 +42,11 @@ $messages"
 		problem="compile failed:
 $messages"
 	else
-		actual=$($CMN "$cbc" 2>"$cbc.err")
+		if [ "$inputs" -gt 0 ]; then
+			actual=$(printf '%s\n' "$input" | $CMN "$cbc" 2>"$cbc.err")
+		else
+			actual=$($CMN "$cbc" 2>"$cbc.err" </dev/null)
+		fi
 		status=$?
 		errors=$(cat "$cbc.err")
 		rm -f "$cbc.err"

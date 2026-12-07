@@ -27,9 +27,16 @@
 #define NUM_DIVZERO	3	/* division or modulus by zero */
 #define NUM_SYNTAX	4	/* parsing: not a valid literal */
 #define NUM_PRECISION	5	/* parsing: too many fraction digits for the base */
+#define NUM_DOMAIN	6	/* no result, e.g. square root of a negative; result is CMN_INVALID */
 
-/* Longest formatted number: "-2147483.647" plus terminator */
-#define CMN_FORMAT_LEN	13
+/* Rounding modes for cmn_round */
+#define ROUND_TRUNC	0	/* toward zero */
+#define ROUND_FLOOR	1	/* toward minus infinity */
+#define ROUND_CEIL	2	/* toward plus infinity */
+#define ROUND_EVEN	3	/* to nearest, halfway cases to even */
+
+/* Longest formatted number: "-2,147,483.647" plus terminator */
+#define CMN_FORMAT_LEN	15
 
 int cmn_add(int32_t a, int32_t b, int32_t *r);
 int cmn_sub(int32_t a, int32_t b, int32_t *r);
@@ -41,7 +48,17 @@ int cmn_mod(int32_t a, int32_t b, int32_t *r);
    Advances *s past the literal. */
 int cmn_parse(const char **s, int32_t *r);
 
+/* Round to places (0-3) decimal places */
+int cmn_round(int32_t v, int places, int mode, int32_t *r);
+
+/* Square root, rounded to nearest */
+int cmn_sqrt(int32_t v, int32_t *r);
+
 /* Format as decimal: leading '-' if negative, three decimal places */
 void cmn_format(int32_t v, char *buf);
+
+/* Format with places (0-3) decimal places, rounded half to even, and
+   optionally a ',' between thousands; '-' is omitted if the result is zero */
+void cmn_format_places(int32_t v, int places, int comma, char *buf);
 
 #endif /* NUMBER_H */

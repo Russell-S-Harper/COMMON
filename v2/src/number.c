@@ -202,11 +202,66 @@ int cmn_parse(const char **sp, int32_t *r)
 	return NUM_OK;
 }
 
+/* Divisors to keep places decimal places of a number scaled by 1000 */
+static const uint32_t divisors[] = {1000, 100, 10, 1};
+
+int cmn_round(int32_t v, int places, int mode, int32_t *r)
+{
+	uint32_t d = divisors[places], m = magnitude(v), q = m / d, rem = m % d;
+
+	if (rem) {
+		switch (mode) {
+			case ROUND_FLOOR: q += v < 0; break;
+			case ROUND_CEIL: q += v > 0; break;
+			case ROUND_EVEN: q += (2 * rem > d || (2 * rem == d && (q & 1))); break;
+		}
+	}
+	/* q <= 2147484 when places is 0, so q * d cannot wrap */
+	q *= d;
+	if (q > (uint32_t)CMN_MAX) {
+		*r = CMN_INVALID;
+		return NUM_OVERFLOW;
+	}
+	*r = v < 0 ? -(int32_t)q : (int32_t)q;
+	return NUM_OK;
+}
+
+int cmn_sqrt(int32_t v, int32_t *r)
+{
+	U64 n, sq;
+	uint32_t s = 0, c, bit;
+
+	if (v < 0) {
+		*r = CMN_INVALID;
+		return NUM_DOMAIN;
+	}
+	/* sqrt(v / 1000) * 1000 = sqrt(v * 1000), which is below 2^21 */
+	mul32((uint32_t)v, (uint32_t)CMN_SCALE, &n);
+	for (bit = 1UL << 20; bit; bit >>= 1) {
+		c = s | bit;
+		mul32(c, c, &sq);
+		if (sq.hi < n.hi || (sq.hi == n.hi && sq.lo <= n.lo))
+			s = c;
+	}
+	/* Round to nearest: up when n - s^2 > s; n - s^2 <= 2s fits in 32 bits.
+	   An exact half is impossible for integers. */
+	mul32(s, s, &sq);
+	if (n.lo - sq.lo > s)
+		++s;
+	*r = (int32_t)s;
+	return NUM_OK;
+}
+
 void cmn_format(int32_t v, char *buf)
 {
+	cmn_format_places(v, 3, 0, buf);
+}
+
+void cmn_format_places(int32_t v, int places, int comma, char *buf)
+{
 	char tmp[CMN_FORMAT_LEN];
-	uint32_t m;
-	int i = 0;
+	uint32_t d = divisors[places], m, q, rem;
+	int i = 0, n;
 
 	if (v == CMN_INVALID) {
 		buf[0] = '?';
@@ -214,15 +269,28 @@ void cmn_format(int32_t v, char *buf)
 		return;
 	}
 	m = magnitude(v);
-	/* Build digits in reverse, inserting the decimal point after three */
-	do {
-		if (i == 3)
-			tmp[i++] = '.';
-		tmp[i++] = (char)('0' + m % 10);
-		m /= 10;
-	} while (m || i < 5);
-	if (v < 0)
+	q = m / d;
+	rem = m % d;
+	if (2 * rem > d || (2 * rem == d && (q & 1)))
+		++q;
+
+	/* Build in reverse: fraction digits, point, integer digits */
+	if (q && v < 0)
 		*buf++ = '-';
+	for (n = 0; n < places; ++n) {
+		tmp[i++] = (char)('0' + q % 10);
+		q /= 10;
+	}
+	if (places)
+		tmp[i++] = '.';
+	n = 0;
+	do {
+		if (comma && n && !(n % 3))
+			tmp[i++] = ',';
+		tmp[i++] = (char)('0' + q % 10);
+		q /= 10;
+		++n;
+	} while (q);
 	while (i)
 		*buf++ = tmp[--i];
 	*buf = '\0';

@@ -1,0 +1,4 @@
+RCD(T)
+	EXT(S2, 'SQRT \eR0')	; #CompileError bad format in string for S2
+	ESC
+END(T)

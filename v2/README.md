@@ -69,21 +69,65 @@ These are the same as v1 (see `src/opcodes.h` for the encodings), with these cha
 * Names that start with `_` are local to the innermost block and are visible in the blocks nested inside it. Other names are global. A top-level block named `_…` is anonymous.
 * `SET(r, LABEL)` gives the cell index of a data label, for use with `LDI` and `SVI`. Cells are numbered with all preset (`DEF`) cells first, then all reserved (`RES`) cells.
 * String escapes are `\n`, `\t`, `\r`, `\\`, `\'`, `\"` and `\e`.
-* Test directives in comments are read by `tests/run.sh`: `#Expect line`, `#ExpectError text` and `#CompileError text`.
+* Test directives in comments are read by `tests/run.sh`: `#Expect line`, `#ExpectError text`, `#CompileError text` and `#Input line`.
 
 ## Strings and system functions
 
-Strings are deliberately read-only. No instruction can write to them, and they can be used only as the argument of `EXT`. A function's string mixes literal text with register references: `\e`, then a format letter, then a register digit.
+Strings are deliberately read-only. No instruction can write to them, and they can be used only as the argument of `EXT`. Each system slot is a category. A function's string holds the operation or text, plus register references:
 
-| Function | Purpose |
+    \e [,] [width] [.places] letter digit
+
+`cmnc` checks every system-function string at compile time by running the function itself in check-only mode, so the compiler and the interpreter can't disagree. User functions (`U0`–`U9`) are not checked. Byte code is checked again at run time.
+
+### S0: input
+
+```
+EXT(S0, 'Width and height? \eD0 \eD1')
+```
+
+- The text before the first reference is the prompt. After the first reference, only plain `\eDn` references and spaces are allowed.
+- One line is read per call. The numbers on it can be separated by spaces, tabs or commas, and use the same forms as source literals.
+- On success, O and U are cleared and the registers are set in order.
+- U is set at end of input. O is set if the line doesn't hold exactly one valid number per reference, including a number out of range or a line longer than 127 characters.
+- On failure, no register changes.
+
+### S1: output
+
+```
+EXT(S1, 'Total: \e,12.2D0 \eC1\n')
+```
+
+| Reference | Output |
 |---|---|
-| `S1` | Output the string, substituting register references |
+| `\eDn` | Rn in decimal with three places. An invalid value prints as `?`. |
+| `\e.pDn` | `p` places (0–3), rounded half to even. `-` is dropped if the result is zero. |
+| `\e,Dn` | `,` between thousands |
+| `\ewDn` | Right-aligned in width `w` (1–99). It never truncates. |
+| `\eCn` | The character with Unicode code point `int(Rn)`, in UTF-8. Width is allowed. |
 
-| Format | Meaning |
+`\eC` prints U+FFFD (�) for control characters other than tab, newline and carriage return, for surrogates, for values out of range and for invalid values. This means a program can't send terminal control sequences. UTF-8 text in string literals is printed as it is.
+
+### S2: math
+
+```
+EXT(S2, 'SQRT \eR0 \eR1')      ; R0 <- sqrt(R1)
+EXT(S2, 'ROUND.2 \eR0 \eR0')   ; round R0 to two places
+```
+
+The operation comes first. Then come `\eRn` references separated by spaces, with the result first. Each operation clears O and U, or sets O and stores the invalid value if there is no result. An invalid operand is a run-time error.
+
+| Operation | Result |
 |---|---|
-| `D` | Decimal: leading `-` if negative, no padding or separators, `.` decimal point, three places |
+| `SQRT` | Square root, rounded to nearest. O if negative. |
+| `INT[.p]` | Round toward zero to `p` places (default 0) |
+| `FLOOR[.p]` | Round toward minus infinity |
+| `CEIL[.p]` | Round toward plus infinity |
+| `ROUND[.p]` | Round to nearest, halfway cases to even |
+| `FRAC` | Fractional part, `x - INT(x)`, with the sign of `x` |
 
-`S0`–`S9` are functions 0–9 and `U0`–`U9` are 15–6, the same mapping as v1. A host installs functions in `vm->fn[]`. `cmn_system()` installs the standard ones.
+### Slots
+
+`S0`–`S9` are functions 0–9 and `U0`–`U9` are 15–6, the same mapping as v1. `S3`–`S9` are free. A host installs functions in `vm->fn[]`, and `cmn_system()` installs the standard ones.
 
 ## Byte-code file (`.cbc`)
 
@@ -108,6 +152,6 @@ The loader checks that the sizes match the file and that the string pool ends wi
 * `src/opcodes.h`: encodings, flags and the file format (shared)
 * `src/cmnc.c`: the compiler
 * `src/vm.[ch]`: the interpreter core, with no I/O
-* `src/system.c`: the system functions
+* `src/system.c`: the system functions, also linked into `cmnc` for checking strings
 * `src/cmn.c`: the hosted interpreter (file loading, tracing)
 * `tests/`: test programs, `run.sh`, and `number_check.c`, a host-only check against 64-bit arithmetic

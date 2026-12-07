@@ -1,44 +1,331 @@
 /*
 	Standard system functions, called with EXT(Sn, string).
 
-	Strings are read only. A function's string mixes literal text with
-	register references: the escape character (written \e in source)
-	followed by a format letter and a register digit, e.g. \eD0.
+	Strings are read only. A function's string mixes text with register
+	references: the escape character (written \e in source), optional
+	modifiers, a letter, and a register digit:
 
-	Formats:
-		D	decimal: leading '-' if negative, no padding, no thousands
-			separators, '.' for the decimal point, three decimal
-			places; an invalid (overflowed) value prints as '?'
+		\e [,] [width] [.places] letter digit
 
-	Functions:
-		S1	output the string, substituting register references
+	Each function is also called with vm == 0 to check a string without
+	running it; the compiler does this for every EXT of a system function.
+
+	S0	input: the text before the first reference is a prompt; then
+		only \eDn references, separated by spaces. Reads one line and
+		sets each register in order from the numbers on it, which are
+		separated by spaces, tabs or commas. Clears O and U on success;
+		sets U at end of input, or O if the line does not hold exactly
+		one valid number per reference. Registers are only changed on
+		success.
+
+	S1	output: prints the text, replacing register references:
+
+		\e[,][width][.places]Dn  Rn in decimal: places 0-3 (default 3,
+			rounded half to even), ',' between thousands, right
+			aligned in width; an invalid value prints as '?'
+		\e[width]Cn  the character with Unicode code point int(Rn),
+			in UTF-8, right aligned in width. Control characters
+			other than tab, newline and carriage return, surrogates,
+			values out of range and invalid values print as U+FFFD,
+			so a program cannot send terminal control sequences.
+
+	S2	math: an operation name, then \eRn references separated by
+		spaces; the first is the result. Clears O and U, or sets O and
+		stores the invalid value if there is no result.
+
+		SQRT \eRr \eRa		square root, rounded to nearest; O if Ra < 0
+		INT[.p] \eRr \eRa	round toward zero to p places (default 0)
+		FLOOR[.p] \eRr \eRa	round toward minus infinity
+		CEIL[.p] \eRr \eRa	round toward plus infinity
+		ROUND[.p] \eRr \eRa	round to nearest, halfway cases to even
+		FRAC \eRr \eRa		fractional part, Ra - INT(Ra)
 */
 
 #include <stdio.h>
+#include <string.h>
 #include "number.h"
 #include "vm.h"
+
+#define INPUT_LINE	128
+
+int cmn_reference(const char **sp, CMN_REF *ref)
+{
+	const char *s = *sp + 1;
+
+	ref->comma = 0;
+	ref->width = 0;
+	ref->places = CMN_NO_PLACES;
+	if (*s == ',') {
+		ref->comma = 1;
+		++s;
+	}
+	while (*s >= '0' && *s <= '9') {
+		if (ref->width >= 10)
+			return CMN_E_BAD_FORMAT;
+		ref->width = (uint8_t)(ref->width * 10 + (*s++ - '0'));
+	}
+	if (*s == '.') {
+		if (s[1] < '0' || s[1] > '3')
+			return CMN_E_BAD_FORMAT;
+		ref->places = (uint8_t)(s[1] - '0');
+		s += 2;
+	}
+	if (*s < 'A' || *s > 'Z' || s[1] < '0' || s[1] > '9')
+		return CMN_E_BAD_FORMAT;
+	ref->letter = (uint8_t)*s;
+	ref->reg = (uint8_t)(s[1] - '0');
+	*sp = s + 2;
+	return CMN_CONTINUE;
+}
+
+/* A plain reference with the given letter and no modifiers */
+static int plain(const char **s, uint8_t letter, uint8_t *reg)
+{
+	CMN_REF ref;
+	int st;
+
+	if (**s != CMN_ESCAPE)
+		return CMN_E_BAD_FORMAT;
+	if ((st = cmn_reference(s, &ref)) != 0)
+		return st;
+	if (ref.letter != letter || ref.comma || ref.width || ref.places != CMN_NO_PLACES)
+		return CMN_E_BAD_FORMAT;
+	*reg = ref.reg;
+	return CMN_CONTINUE;
+}
+
+static void clear_flags(CMN_VM *vm)
+{
+	vm->f &= (uint8_t)~(F_O | F_U);
+}
+
+static int separator(char c)
+{
+	return c == ' ' || c == '\t' || c == ',';
+}
+
+static int input(CMN_VM *vm, const char *s)
+{
+	char line[INPUT_LINE];
+	uint8_t regs[CMN_REGISTERS];
+	int32_t values[CMN_REGISTERS];
+	const char *prompt = s, *p;
+	int n = 0, i, st, c;
+	size_t len;
+
+	while (*s && *s != CMN_ESCAPE)
+		++s;
+	len = (size_t)(s - prompt);
+	while (*s) {
+		if (*s == ' ') {
+			++s;
+			continue;
+		}
+		if (n == CMN_REGISTERS)
+			return CMN_E_BAD_FORMAT;
+		if ((st = plain(&s, 'D', &regs[n++])) != 0)
+			return st;
+	}
+	if (!n)
+		return CMN_E_BAD_FORMAT;
+	if (!vm)
+		return CMN_CONTINUE;
+
+	if ((len && fwrite(prompt, 1, len, stdout) != len) || fflush(stdout) == EOF)
+		return CMN_E_IO;
+	clear_flags(vm);
+	if (!fgets(line, sizeof(line), stdin)) {
+		if (ferror(stdin))
+			return CMN_E_IO;
+		vm->f |= F_U;
+		return CMN_CONTINUE;
+	}
+	if (!strchr(line, '\n') && !feof(stdin)) {
+		/* too long: discard the rest of the line */
+		while ((c = getchar()) != EOF && c != '\n')
+			;
+		vm->f |= F_O;
+		return CMN_CONTINUE;
+	}
+
+	p = line;
+	for (i = 0; i < n; ++i) {
+		while (separator(*p))
+			++p;
+		if (cmn_parse(&p, &values[i]) != NUM_OK
+				|| !(separator(*p) || *p == '\r' || *p == '\n' || !*p)) {
+			vm->f |= F_O;
+			return CMN_CONTINUE;
+		}
+	}
+	while (separator(*p) || *p == '\r' || *p == '\n')
+		++p;
+	if (*p) {
+		vm->f |= F_O;
+		return CMN_CONTINUE;
+	}
+	for (i = 0; i < n; ++i)
+		vm->r[regs[i]] = values[i];
+	return CMN_CONTINUE;
+}
+
+/* Encode the character for v (code point int(v)) in UTF-8, return its length */
+static size_t utf8(int32_t v, char *buf)
+{
+	uint32_t c = 0xFFFDUL;
+
+	if (v != CMN_INVALID && v >= 0) {
+		c = (uint32_t)(v / CMN_SCALE);
+		if (!(c == '\t' || c == '\n' || c == '\r' || (c >= 0x20 && c < 0x7F)
+				|| (c >= 0xA0 && c < 0xD800UL) || (c >= 0xE000UL && c <= 0x10FFFFUL)))
+			c = 0xFFFDUL;
+	}
+	if (c < 0x80) {
+		buf[0] = (char)c;
+		return 1;
+	}
+	if (c < 0x800) {
+		buf[0] = (char)(0xC0 | (c >> 6));
+		buf[1] = (char)(0x80 | (c & 0x3F));
+		return 2;
+	}
+	if (c < 0x10000UL) {
+		buf[0] = (char)(0xE0 | (c >> 12));
+		buf[1] = (char)(0x80 | ((c >> 6) & 0x3F));
+		buf[2] = (char)(0x80 | (c & 0x3F));
+		return 3;
+	}
+	buf[0] = (char)(0xF0 | (c >> 18));
+	buf[1] = (char)(0x80 | ((c >> 12) & 0x3F));
+	buf[2] = (char)(0x80 | ((c >> 6) & 0x3F));
+	buf[3] = (char)(0x80 | (c & 0x3F));
+	return 4;
+}
+
+static int pad(size_t len, uint8_t width)
+{
+	for (; len < width; ++len)
+		if (putchar(' ') == EOF)
+			return CMN_E_IO;
+	return CMN_CONTINUE;
+}
 
 static int output(CMN_VM *vm, const char *s)
 {
 	char buf[CMN_FORMAT_LEN];
+	CMN_REF ref;
+	size_t len;
+	int st;
 
 	while (*s) {
 		if (*s != CMN_ESCAPE) {
-			if (putchar(*s++) == EOF)
+			if (vm && putchar(*s) == EOF)
+				return CMN_E_IO;
+			++s;
+			continue;
+		}
+		if ((st = cmn_reference(&s, &ref)) != 0)
+			return st;
+		if (ref.letter == 'C') {
+			if (ref.comma || ref.places != CMN_NO_PLACES)
+				return CMN_E_BAD_FORMAT;
+			if (!vm)
+				continue;
+			len = utf8(vm->r[ref.reg], buf);
+			/* one character, however many bytes */
+			if ((st = pad(1, ref.width)) != 0)
+				return st;
+			if (fwrite(buf, 1, len, stdout) != len)
 				return CMN_E_IO;
 			continue;
 		}
-		if (s[1] != 'D' || s[2] < '0' || s[2] > '9')
+		if (ref.letter != 'D')
 			return CMN_E_BAD_FORMAT;
-		cmn_format(vm->r[s[2] - '0'], buf);
+		if (!vm)
+			continue;
+		cmn_format_places(vm->r[ref.reg], ref.places == CMN_NO_PLACES ? 3 : ref.places,
+			ref.comma, buf);
+		if ((st = pad(strlen(buf), ref.width)) != 0)
+			return st;
 		if (fputs(buf, stdout) == EOF)
 			return CMN_E_IO;
-		s += 3;
 	}
 	return CMN_CONTINUE;
 }
 
+/* Math operations: name, whether it takes .places, rounding mode */
+#define OP_SQRT		-1
+#define OP_FRAC		-2
+
+static const struct {
+	const char *name;
+	int places, mode;
+} operations[] = {
+	{"SQRT", 0, OP_SQRT},
+	{"FRAC", 0, OP_FRAC},
+	{"INT", 1, ROUND_TRUNC},
+	{"FLOOR", 1, ROUND_FLOOR},
+	{"CEIL", 1, ROUND_CEIL},
+	{"ROUND", 1, ROUND_EVEN},
+	{0, 0, 0}
+};
+
+static int math(CMN_VM *vm, const char *s)
+{
+	const char *name = s;
+	size_t len;
+	int i, places = 0, st;
+	uint8_t r, a;
+	int32_t v;
+
+	while (*s >= 'A' && *s <= 'Z')
+		++s;
+	len = (size_t)(s - name);
+	for (i = 0; operations[i].name; ++i)
+		if (strlen(operations[i].name) == len && !strncmp(operations[i].name, name, len))
+			break;
+	if (!operations[i].name)
+		return CMN_E_BAD_OPERATION;
+	if (*s == '.') {
+		if (!operations[i].places || s[1] < '0' || s[1] > '3')
+			return CMN_E_BAD_FORMAT;
+		places = s[1] - '0';
+		s += 2;
+	}
+	if (*s++ != ' ')
+		return CMN_E_BAD_FORMAT;
+	while (*s == ' ')
+		++s;
+	if ((st = plain(&s, 'R', &r)) != 0)
+		return st;
+	if (*s++ != ' ')
+		return CMN_E_BAD_FORMAT;
+	while (*s == ' ')
+		++s;
+	if ((st = plain(&s, 'R', &a)) != 0)
+		return st;
+	if (*s)
+		return CMN_E_BAD_FORMAT;
+	if (!vm)
+		return CMN_CONTINUE;
+
+	v = vm->r[a];
+	if (v == CMN_INVALID)
+		return CMN_E_INVALID_OPERAND;
+	switch (operations[i].mode) {
+		case OP_SQRT: st = cmn_sqrt(v, &vm->r[r]); break;
+		case OP_FRAC: st = cmn_mod(v, CMN_SCALE, &vm->r[r]); break;
+		default: st = cmn_round(v, places, operations[i].mode, &vm->r[r]); break;
+	}
+	clear_flags(vm);
+	if (st != NUM_OK)
+		vm->f |= F_O;
+	return CMN_CONTINUE;
+}
+
+const CMN_FUNCTION cmn_functions[CMN_FUNCTIONS] = {input, output, math};
+
 void cmn_system(CMN_VM *vm)
 {
-	vm->fn[1] = output;
+	memcpy(vm->fn, cmn_functions, sizeof(vm->fn));
 }

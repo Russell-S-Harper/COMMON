@@ -16,6 +16,7 @@
 #include <string.h>
 #include "number.h"
 #include "opcodes.h"
+#include "vm.h"
 
 #define MAX_LINE	1024
 #define MAX_ARGS	4
@@ -288,6 +289,8 @@ static uint32_t string(const char *s)
 {
 	uint32_t start = pool_len;
 	char quote = *s++, c;
+	const char *p;
+	CMN_REF ref;
 
 	if (pass == 1)
 		pool = (char *)must_alloc(realloc(pool, pool_len + strlen(s) + 1));
@@ -309,17 +312,21 @@ static uint32_t string(const char *s)
 			return start;
 		}
 		pool[pool_len++] = c;
-		/* Register references: \e, a format letter, a register digit */
-		if (c == CMN_ESCAPE && !(s[1] >= 'A' && s[1] <= 'Z' && s[2] >= '0' && s[2] <= '9')) {
-			error("\\e must be followed by a format letter and a register digit");
-			return start;
-		}
 	}
 	if (*s != quote || s[1]) {
 		error("badly quoted string");
 		return start;
 	}
 	pool[pool_len++] = '\0';
+
+	/* Register references: \e [,] [width] [.places] letter digit */
+	for (p = pool + start; *p; )
+		if (*p != CMN_ESCAPE)
+			++p;
+		else if (cmn_reference(&p, &ref)) {
+			error("\\e must be followed by [,][width][.places], a letter, and a register digit");
+			break;
+		}
 	return start;
 }
 
@@ -400,6 +407,10 @@ static void instruction(const MNEMONIC *m, char **args, int nargs)
 			else
 				resolve(args[1], K_STRING, &v);
 			emit16(v);
+			/* Check strings of system functions by calling them without a vm */
+			n = function(args[0]);
+			if (pass == 2 && !errors && cmn_functions[n] && (n = cmn_functions[n](0, pool + v)) != 0)
+				error("%s for %s", cmn_error(n), args[0]);
 			break;
 	}
 }
