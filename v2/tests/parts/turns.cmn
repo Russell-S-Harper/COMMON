@@ -1,0 +1,11 @@
+; A job for tests/jobs.cmn
+
+RCD(T)
+	SET(R0, 3)
+_1	EXT(S1, 'CON part \eD0\n')
+	EXT(S9, 'YIELD')
+	DCR(R0)
+	TST(R0)
+	BRP(_1)
+	ESC
+END(T)

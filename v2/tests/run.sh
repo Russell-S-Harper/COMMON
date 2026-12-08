@@ -13,6 +13,11 @@
 #                         with none, there is no data file
 #   ; #ExpectLog text     a log entry (S1 LOG), in order, after its
 #                         timestamp; with none, there must be no log
+#   ; #Job file.cmn       another program to run as a job after this one,
+#                         in order (a path relative to tests/, by
+#                         convention in tests/parts/)
+#   ; #Job @file          a job list given to cmn with -j (relative to
+#                         tests/); each .cbc it names is compiled first
 #
 # With neither #ExpectError nor #ExpectAbort, the run must stop normally
 # (ESC, exit status 0).
@@ -38,6 +43,28 @@ for src in "$@"; do
 	expect_log=$(sed -n 's/.*#ExpectLog \(.*\)$/\1/p' "$src")
 	problem=""
 
+	# further jobs, compiled first
+	jobs=""
+	for job in $(sed -n 's/.*#Job \(.*\)$/\1/p' "$src"); do
+		case $job in
+		@*)
+			list="tests/${job#@}"
+			cbcs=$(grep -v '^;' "$list")
+			jobs="$jobs -j $list"
+			;;
+		*)
+			cbcs="tests/${job%.cmn}.cbc"
+			jobs="$jobs $cbcs"
+			;;
+		esac
+		for job_cbc in $cbcs; do
+			if ! job_messages=$($CMNC -o "$job_cbc" "${job_cbc%.cbc}.cmn" 2>&1); then
+				problem="compile of ${job_cbc%.cbc}.cmn failed:
+$job_messages"
+			fi
+		done
+	done
+
 	messages=$($CMNC -o "$cbc" "$src" 2>&1)
 	status=$?
 	if [ -n "$compile_error" ]; then
@@ -50,15 +77,15 @@ $messages"
 	elif [ $status -ne 0 ]; then
 		problem="compile failed:
 $messages"
-	else
+	elif [ -z "$problem" ]; then
 		rm -f "$cbc.log" "$cbc.dat"
 		if [ "$datas" -gt 0 ]; then
 			sed -n 's/.*#Data\( \(.*\)\)\{0,1\}$/\2/p' "$src" > "$cbc.dat"
 		fi
 		if [ "$inputs" -gt 0 ]; then
-			actual=$(printf '%s\n' "$input" | $CMN -l "$cbc.log" -d "$cbc.dat" "$cbc" 2>"$cbc.err")
+			actual=$(printf '%s\n' "$input" | $CMN -l "$cbc.log" -d "$cbc.dat" "$cbc" $jobs 2>"$cbc.err")
 		else
-			actual=$($CMN -l "$cbc.log" -d "$cbc.dat" "$cbc" 2>"$cbc.err" </dev/null)
+			actual=$($CMN -l "$cbc.log" -d "$cbc.dat" "$cbc" $jobs 2>"$cbc.err" </dev/null)
 		fi
 		status=$?
 		errors=$(cat "$cbc.err")

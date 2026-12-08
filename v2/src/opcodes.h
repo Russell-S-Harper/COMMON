@@ -114,4 +114,18 @@
 #define CMN_MAGIC2	'N'
 #define CMN_VERSION	0x02
 
+/*
+	Jobs. Each program runs as a job in a block of CMN_BANK bytes: on the
+	Commander X16 one bank of extended memory. The first CMN_JOB_RESERVE
+	bytes hold the interpreter's state for the job, and the rest the
+	program's image followed by its data cells, which start at a
+	multiple of 4. A program fits in a job if CMN_JOB_BYTES(file size,
+	preset + reserved cells) is at most CMN_JOB_SPACE.
+*/
+#define CMN_BANK		8192
+#define CMN_JOB_RESERVE		1536
+#define CMN_JOB_SPACE		(CMN_BANK - CMN_JOB_RESERVE)
+#define CMN_ALIGN4(n)		(((n) + 3UL) & ~3UL)
+#define CMN_JOB_BYTES(size, cells)	(CMN_ALIGN4((uint32_t)(size)) + 4UL * (uint32_t)(cells))
+
 #endif /* OPCODES_H */

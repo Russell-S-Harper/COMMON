@@ -1,0 +1,5 @@
+; A job for tests/abort_job.cmn
+
+RCD(T)
+	EXT(S9, 'ABORT stopped here')
+END(T)

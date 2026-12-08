@@ -1,0 +1,21 @@
+; The second job for tests/x16/jobs.cmn: the same cell index as the first
+; job's, in its own bank
+
+RCD(T)
+	SET(R0, 111)
+	SVD(R0, CELL)
+	EXT(S9, 'YIELD')
+	EXT(S1, 'CON worker on the console\n')
+	LDD(R1, CELL)
+	EXT(S1, 'DEV VIA2 worker cell \eD1')
+	SET(R0, 6)
+	SET(R1, 7)
+	MUL(R0, R0, R1)
+	EXT(S1, 'SHR WORKER \eD0')
+	EXT(S1, 'SHR WORKER.DONE')
+	ESC
+END(T)
+
+RDT(D)
+CELL	RES(1)
+END(D)

@@ -1,0 +1,14 @@
+; A turn ends after 64 instructions, so a job that never yields can't
+; keep the others waiting: the loop here takes 300
+
+; #Job parts/hello.cmn
+
+RCD(T)
+	EXT(S1, 'CON A start\n')			; #Expect A start
+	SET(R0, 100)
+_1	DCR(R0)						; #Expect B hello
+	TST(R0)
+	BRP(_1)
+	EXT(S1, 'CON A done\n')			; #Expect A done
+	ESC
+END(T)

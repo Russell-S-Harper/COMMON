@@ -40,6 +40,8 @@
 #define CMN_E_NO_DEVICE		22
 #define CMN_E_BAD_TAG		23
 #define CMN_E_SHARE_FULL	24
+#define CMN_YIELD		25	/* S9 YIELD: end this job's turn */
+#define CMN_E_TOO_LARGE		26
 
 typedef struct CMN_VM CMN_VM;
 
@@ -66,10 +68,10 @@ struct CMN_VM {
 	const char *message;	/* set by S9 ABORT */
 };
 
-/* Prepare vm from a byte code image; the image must outlive the vm.
-   Allocates the data cells; release them with cmn_unload. */
-int cmn_load(CMN_VM *vm, const uint8_t *image, uint32_t size);
-void cmn_unload(CMN_VM *vm);
+/* Prepare vm from a byte code image of size bytes at the start of a
+   block of room bytes, which must outlive the vm. The data cells are
+   placed in the block after the image (see CMN_JOB_BYTES). */
+int cmn_load(CMN_VM *vm, uint8_t *block, uint32_t size, uint32_t room);
 
 /* Execute one instruction, or run until halt or error */
 int cmn_step(CMN_VM *vm);

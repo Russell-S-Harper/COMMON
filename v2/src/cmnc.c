@@ -895,6 +895,7 @@ int main(int argc, char **argv)
 	const char *output = 0;
 	char *made = 0, *dot;
 	int listing = 0, i;
+	uint32_t bytes;
 	FILE *in;
 
 	for (i = 1; i < argc - 1; ++i) {
@@ -937,6 +938,19 @@ int main(int argc, char **argv)
 		run_pass(in, listing);
 	}
 	fclose(in);
+
+	/* the program must fit in a job: see CMN_JOB_BYTES in opcodes.h */
+	if (!errors) {
+		bytes = CMN_JOB_BYTES(CMN_HEADER + code_len + 4 * (uint32_t)npreset + pool_len,
+			(uint32_t)npreset + nreserved);
+		if (listing)
+			printf("job: %lu of %lu bytes\n", (unsigned long)bytes, (unsigned long)CMN_JOB_SPACE);
+		if (bytes > CMN_JOB_SPACE) {
+			fprintf(stderr, "%s: program too large for a job: it needs %lu bytes, a job holds %lu\n",
+				source, (unsigned long)bytes, (unsigned long)CMN_JOB_SPACE);
+			++errors;
+		}
+	}
 
 	if (errors || !write_output(output)) {
 		if (errors)

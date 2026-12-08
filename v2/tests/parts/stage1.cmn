@@ -1,0 +1,11 @@
+; The first stage for tests/jobs_series.cmn
+
+RCD(T)
+	SET(R0, 6)
+	SET(R1, 7)
+	MUL(R0, R0, R1)
+	EXT(S1, 'SHR RESULT \eD0')
+	EXT(S1, 'SHR STAGE1.DONE')
+	EXT(S1, 'CON stage 1 wrote \eD0\n')
+	ESC
+END(T)

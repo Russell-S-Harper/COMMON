@@ -1,0 +1,11 @@
+; A run-time error ends only that job: the others carry on, and cmn
+; exits with status 2
+
+; #Job parts/divide.cmn
+
+RCD(T)
+	EXT(S1, 'CON main 1\n')			; #Expect main 1
+	EXT(S9, 'YIELD')				; #ExpectError parts/divide.cbc: error at 000A: division by zero
+	EXT(S1, 'CON main 2\n')			; #Expect main 2
+	ESC
+END(T)

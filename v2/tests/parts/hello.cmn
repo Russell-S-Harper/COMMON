@@ -1,0 +1,6 @@
+; A job for tests/jobs_slice.cmn
+
+RCD(T)
+	EXT(S1, 'CON B hello\n')
+	ESC
+END(T)

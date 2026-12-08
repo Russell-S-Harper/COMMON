@@ -1,0 +1,15 @@
+; One data cell more than job_fits.cmn, 4 bytes too many
+
+EQU(N, 1653)		; #CompileError program too large for a job: it needs 6660 bytes, a job holds 6656
+
+RCD(T)
+	SET(R0, 7)
+	SVD(R0, BUF + N - 1)
+	LDD(R1, BUF + N - 1)
+	EXT(S1, 'CON last \eD1\n')			; #Expect last 7.000
+	ESC
+END(T)
+
+RDT(D)
+BUF	RES(N)
+END(D)

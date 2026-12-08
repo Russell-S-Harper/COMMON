@@ -1,0 +1,9 @@
+; A job for tests/x16/many.cmn: add one to COUNT
+
+RCD(T)
+	SET(R0, 0)
+	EXT(S0, 'SHR COUNT \eD0')
+	INR(R0)
+	EXT(S1, 'SHR COUNT \eD0')
+	ESC
+END(T)

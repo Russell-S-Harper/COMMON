@@ -1,0 +1,11 @@
+; -j file names a list of further jobs: blank lines and ';' comments are
+; skipped (see tests/parts/jobs.lst)
+
+; #Job @parts/jobs.lst
+
+RCD(T)
+	EXT(S1, 'CON main\n')				; #Expect main
+	ESC						; #Expect B hello
+END(T)							; #Expect part 3.000
+							; #Expect part 2.000
+							; #Expect part 1.000
