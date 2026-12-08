@@ -1,0 +1,1644 @@
+/*
+	cmbasic: translate a Commodore BASIC V2 program (as on the Commander
+	X16) into COMMON source, for cmnc.
+
+	usage: cmbasic [-o out.cmn] prog.bas
+
+	The source is plain text, one numbered line per line. Each line is
+	crunched as BASIC V2 does, replacing keywords wherever they appear
+	outside strings, REM and DATA, so a name like TOTAL reads as TO TAL in
+	both. Each BASIC line is copied into the output as a comment above the
+	code for it.
+
+	Translated: numeric variables (two significant characters) and arrays,
+	LET, PRINT (?), INPUT, IF THEN/GOTO, GOTO, GO TO, GOSUB, RETURN, ON
+	GOTO/GOSUB, FOR TO STEP, NEXT, DIM, READ, DATA, RESTORE, REM, END,
+	STOP; + - * / ^ (to a whole number constant or .5), comparisons, AND,
+	OR and NOT on comparisons; SQR, INT, ABS, SGN; CHR$ and SPC in PRINT.
+
+	Not translated, by design: string variables (strings are read-only),
+	and PEEK, POKE, SYS, USR and WAIT (they reach memory outside the data
+	cells). Anything else not listed is an error too, so a translation is
+	never partial.
+
+	Numbers are COMMON's: three decimal places, +-2147483.647. A literal
+	that loses digits gets a warning. Exit status 0 on success, 1 for
+	errors (and then nothing is written).
+*/
+
+#include <setjmp.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "number.h"
+
+#define MAX_TEXT	512	/* a source line */
+#define MAX_TOKENS	512
+#define MAX_NODES	256	/* expression nodes in a statement */
+#define MAX_ARGS	8	/* array dimensions */
+#define MAX_FOR		16	/* nested FOR loops */
+#define REGISTERS	10
+
+/* Keywords in BASIC V2's order, which decides how text is crunched */
+static const char *keywords[] = {
+	"END", "FOR", "NEXT", "DATA", "INPUT#", "INPUT", "DIM", "READ", "LET",
+	"GOTO", "RUN", "IF", "RESTORE", "GOSUB", "RETURN", "REM", "STOP", "ON",
+	"WAIT", "LOAD", "SAVE", "VERIFY", "DEF", "POKE", "PRINT#", "PRINT",
+	"CONT", "LIST", "CLR", "CMD", "SYS", "OPEN", "CLOSE", "GET", "NEW",
+	"TAB(", "TO", "FN", "SPC(", "THEN", "NOT", "STEP", "+", "-", "*", "/",
+	"^", "AND", "OR", ">", "=", "<", "SGN", "INT", "ABS", "USR", "FRE",
+	"POS", "SQR", "RND", "LOG", "EXP", "COS", "SIN", "TAN", "ATN", "PEEK",
+	"LEN", "STR$", "VAL", "ASC", "CHR$", "LEFT$", "RIGHT$", "MID$", "GO"
+};
+#define KEYWORDS	((int)(sizeof(keywords) / sizeof(keywords[0])))
+
+/* Tokens: characters below 256, keywords from 256 */
+enum {
+	K_END = 256, K_FOR, K_NEXT, K_DATA, K_INPUTN, K_INPUT, K_DIM, K_READ,
+	K_LET, K_GOTO, K_RUN, K_IF, K_RESTORE, K_GOSUB, K_RETURN, K_REM,
+	K_STOP, K_ON, K_WAIT, K_LOAD, K_SAVE, K_VERIFY, K_DEF, K_POKE,
+	K_PRINTN, K_PRINT, K_CONT, K_LIST, K_CLR, K_CMD, K_SYS, K_OPEN,
+	K_CLOSE, K_GET, K_NEW, K_TAB, K_TO, K_FN, K_SPC, K_THEN, K_NOT,
+	K_STEP, K_PLUS, K_MINUS, K_MUL, K_DIV, K_POW, K_AND, K_OR, K_GT,
+	K_EQ, K_LT, K_SGN, K_INT, K_ABS, K_USR, K_FRE, K_POS, K_SQR, K_RND,
+	K_LOG, K_EXP, K_COS, K_SIN, K_TAN, K_ATN, K_PEEK, K_LEN, K_STR,
+	K_VAL, K_ASC, K_CHR, K_LEFT, K_RIGHT, K_MID, K_GO,
+	T_END = -1
+};
+
+typedef struct {
+	uint32_t number;
+	int source_line;
+	char *text;
+	int *tokens;
+	int count;
+} LINE;
+
+/* Expression nodes */
+enum { N_NUM, N_VAR, N_ARR, N_NEG, N_NOT, N_BIN, N_FN };
+enum { O_ADD, O_SUB, O_MUL, O_DIV, O_POW, O_AND, O_OR, O_EQ, O_NE, O_LT, O_GT, O_LE, O_GE };
+
+typedef struct NODE {
+	int kind, op;
+	int32_t value;
+	char name[3];
+	int nargs;
+	struct NODE *a, *b, *args[MAX_ARGS];
+} NODE;
+
+typedef struct {
+	char name[3];
+	int dims, size[MAX_ARGS];	/* largest subscript of each dimension */
+	int declared;
+} ARRAY;
+
+typedef struct {
+	char name[3];
+	int id, step_kind;		/* 0 constant, 1 in a cell */
+	int32_t step;
+	int limit_const;
+	int32_t limit;
+} FOR_LOOP;
+
+static const char *source;
+static LINE *lines;
+static int nlines, errors, warnings;
+static int current;		/* index of the line being translated */
+static jmp_buf bail;
+
+static int *tok, ntok, pos;	/* the statement being parsed */
+static NODE nodes[MAX_NODES];
+static int nnodes;
+
+static char **scalars;
+static int nscalars;
+static ARRAY *arrays;
+static int narrays;
+static int32_t *data;
+static int ndata;
+static FOR_LOOP loops[MAX_FOR];
+#define MAX_FOR_IDS	1024
+static char limit_cell[MAX_FOR_IDS + 1], step_cell[MAX_FOR_IDS + 1];
+static int nloops, for_ids, labels;
+static int used_read, used_badsub;
+static char *out;
+static size_t out_len, out_cap;
+
+/* Messages */
+
+static void message(const char *kind, const char *fmt, va_list ap)
+{
+	if (current >= 0 && current < nlines)
+		fprintf(stderr, "%s:%d: line %lu: %s", source, lines[current].source_line,
+			(unsigned long)lines[current].number, kind);
+	else
+		fprintf(stderr, "%s: %s", source, kind);
+	vfprintf(stderr, fmt, ap);
+	fputc('\n', stderr);
+}
+
+/* An error ends the translation of the current line */
+static void fail(const char *fmt, ...)
+{
+	va_list ap;
+
+	va_start(ap, fmt);
+	message("", fmt, ap);
+	va_end(ap);
+	++errors;
+	longjmp(bail, 1);
+}
+
+static void warn(const char *fmt, ...)
+{
+	va_list ap;
+
+	va_start(ap, fmt);
+	message("warning: ", fmt, ap);
+	va_end(ap);
+	++warnings;
+}
+
+static void *must(void *p)
+{
+	if (!p) {
+		fprintf(stderr, "cmbasic: out of memory\n");
+		exit(1);
+	}
+	return p;
+}
+
+/* Output */
+
+static void emit_text(const char *s)
+{
+	size_t len = strlen(s);
+
+	if (out_len + len + 1 > out_cap) {
+		out_cap = (out_len + len + 1) * 2;
+		out = (char *)must(realloc(out, out_cap));
+	}
+	memcpy(out + out_len, s, len + 1);
+	out_len += len;
+}
+
+static void emit(const char *fmt, ...)
+{
+	char buf[MAX_TEXT * 2];
+	va_list ap;
+
+	va_start(ap, fmt);
+	vsprintf(buf, fmt, ap);
+	va_end(ap);
+	emit_text(buf);
+}
+
+static int new_label(void)
+{
+	return ++labels;
+}
+
+static void place(int label)
+{
+	emit("_%d\n", label);
+}
+
+static const char *number_text(int32_t v)
+{
+	static char buf[CMN_FORMAT_LEN];
+
+	cmn_format(v, buf);
+	return buf;
+}
+
+/* Append s to a COMMON string literal being built in buf */
+static void quote(char *buf, size_t cap, const char *s, size_t n)
+{
+	size_t len = strlen(buf);
+
+	for (; n; --n, ++s) {
+		if (len + 3 >= cap)
+			fail("text too long");
+		if (*s == '\'' || *s == '\\')
+			buf[len++] = '\\';
+		buf[len++] = *s;
+	}
+	buf[len] = '\0';
+}
+
+/* Crunching */
+
+static int upper(int c)
+{
+	return c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c;
+}
+
+/* Replace keywords with tokens outside strings, REM and DATA, then drop
+   spaces outside strings, as BASIC V2 does */
+static int crunch(const char *s, int *t)
+{
+	int n = 0, quoted = 0, raw = 0, k, len, i;
+
+	while (*s) {
+		if (n >= MAX_TOKENS - 1)
+			return -1;
+		if (*s == '"')
+			quoted = !quoted;
+		if (quoted || raw == 2 || (raw == 1 && *s != ':')) {
+			t[n++] = (unsigned char)*s++;
+			continue;
+		}
+		if (raw == 1)
+			raw = 0;
+		if (*s == ' ') {
+			++s;
+			continue;
+		}
+		if (*s == '?') {
+			t[n++] = K_PRINT;
+			++s;
+			continue;
+		}
+		if ((*s >= '0' && *s <= '9') || *s == ':' || *s == ';') {
+			t[n++] = (unsigned char)*s++;
+			continue;
+		}
+		for (k = 0; k < KEYWORDS; ++k) {
+			len = (int)strlen(keywords[k]);
+			for (i = 0; i < len && upper((unsigned char)s[i]) == keywords[k][i]; ++i)
+				;
+			if (i == len)
+				break;
+		}
+		if (k < KEYWORDS) {
+			t[n++] = 256 + k;
+			s += strlen(keywords[k]);
+			if (256 + k == K_REM)
+				raw = 2;
+			else if (256 + k == K_DATA)
+				raw = 1;
+			continue;
+		}
+		t[n++] = upper((unsigned char)*s++);
+	}
+	t[n] = T_END;
+	return n;
+}
+
+/* Parsing helpers */
+
+static int peek(void)
+{
+	return pos < ntok ? tok[pos] : T_END;
+}
+
+static int accept(int t)
+{
+	if (peek() != t)
+		return 0;
+	++pos;
+	return 1;
+}
+
+static const char *token_name(int t)
+{
+	static char buf[8];
+
+	if (t == T_END)
+		return "end of line";
+	if (t >= 256)
+		return keywords[t - 256];
+	buf[0] = '\'';
+	buf[1] = (char)t;
+	buf[2] = '\'';
+	buf[3] = '\0';
+	return buf;
+}
+
+static void expect(int t)
+{
+	if (!accept(t))
+		fail("expected %s, found %s", token_name(t), token_name(peek()));
+}
+
+static int end_of_statement(void)
+{
+	return peek() == ':' || peek() == T_END;
+}
+
+static int is_letter(int c)
+{
+	return c >= 'A' && c <= 'Z';
+}
+
+static int is_digit(int c)
+{
+	return c >= '0' && c <= '9';
+}
+
+/* A line number after GOTO, GOSUB, THEN, ON ... GOTO */
+static uint32_t line_number(void)
+{
+	uint32_t n = 0;
+	int i;
+
+	if (!is_digit(peek()))
+		fail("expected a line number, found %s", token_name(peek()));
+	while (is_digit(peek())) {
+		n = n * 10 + (uint32_t)(tok[pos++] - '0');
+		if (n > 63999)
+			fail("line number out of range");
+	}
+	for (i = 0; i < nlines; ++i)
+		if (lines[i].number == n)
+			return n;
+	fail("line %lu does not exist", (unsigned long)n);
+	return 0;
+}
+
+/*
+	A numeric literal: digits, '.', and an exponent (E, a sign, digits);
+	or X16 BASIC's $hex and %binary. Converted exactly, then rounded to
+	three places, with a warning if digits are lost.
+*/
+static int32_t literal(void)
+{
+	char digits[48], text[64], written[48];
+	const char *p;
+	int n = 0, point = -1, exp = 0, esign = 1, lost = 0, nonzero = 0, i, at, st, start = pos;
+	int32_t v;
+
+	if (peek() == '$' || peek() == '%') {
+		text[0] = (char)tok[pos++];
+		for (i = 1; i < 40 && (is_digit(peek()) || is_letter(peek()) || peek() == '.'); ++i)
+			text[i] = (char)tok[pos++];
+		text[i] = '\0';
+		p = text;
+		if ((st = cmn_parse(&p, &v)) != NUM_OK || *p)
+			fail(st == NUM_OVERFLOW ? "number %s is too large" : "bad number %s", text);
+		return v;
+	}
+	while (is_digit(peek()) || (peek() == '.' && point < 0)) {
+		if (peek() == '.') {
+			point = n;
+			++pos;
+			continue;
+		}
+		if (n < 40)
+			digits[n++] = (char)tok[pos];
+		else if (point < 0)
+			fail("number too large");
+		++pos;
+	}
+	if (point < 0)
+		point = n;
+	if (peek() == 'E') {
+		++pos;
+		if (accept(K_MINUS) || accept('-'))
+			esign = -1;
+		else if (!accept(K_PLUS))
+			accept('+');
+		while (is_digit(peek())) {
+			exp = exp * 10 + (tok[pos++] - '0');
+			if (exp > 99)
+				fail("exponent out of range");
+		}
+		exp *= esign;
+	}
+	for (i = 0; i < n; ++i)
+		nonzero |= digits[i] != '0';
+	/* drop leading zeros */
+	while (n && digits[0] == '0' && point > 0) {
+		memmove(digits, digits + 1, (size_t)--n);
+		--point;
+	}
+	point += exp;
+	if (!nonzero)
+		return 0;
+	if (point > 9)
+		fail("number too large for COMMON (at most 2147483.647)");
+	/* the digits as int.frac, with three fraction digits */
+	at = 0;
+	text[at++] = '0';
+	for (i = 0; i < point; ++i)
+		text[at++] = i < n ? digits[i] : '0';
+	text[at++] = '.';
+	for (i = point; i < point + 4; ++i)
+		text[at++] = i >= 0 && i < n ? digits[i] : '0';
+	text[at] = '\0';
+	for (i = point + 3; i < n; ++i)
+		if (i >= 0 && digits[i] != '0')
+			lost = 1;
+	p = text;
+	if ((st = cmn_parse(&p, &v)) != NUM_OK)
+		fail("number too large for COMMON (at most 2147483.647)");
+	if (lost || !v) {
+		for (i = 0; start + i < pos && i < 40; ++i)
+			written[i] = tok[start + i] == K_MINUS ? '-' : tok[start + i] == K_PLUS ? '+'
+				: (char)tok[start + i];
+		written[i] = '\0';
+		warn("%s rounds to %s", written, number_text(v));
+	}
+	return v;
+}
+
+/* Variables */
+
+static void variable_name(char *name)
+{
+	int c = peek();
+
+	if (!is_letter(c))
+		fail("expected a variable, found %s", token_name(c));
+	name[0] = (char)tok[pos++];
+	name[1] = '\0';
+	name[2] = '\0';
+	while (is_letter(peek()) || is_digit(peek())) {
+		if (!name[1])
+			name[1] = (char)peek();
+		++pos;
+	}
+	if (peek() == '$')
+		fail("string variables (%s$) are not supported: COMMON's strings are read-only", name);
+	if (peek() == '%')
+		fail("integer variables (%s%%) are not supported", name);
+	if (!strcmp(name, "ST") || !strcmp(name, "TI"))
+		fail("the system variable %s is not supported", name);
+}
+
+static void use_scalar(const char *name)
+{
+	int i;
+
+	for (i = 0; i < nscalars; ++i)
+		if (!strcmp(scalars[i], name))
+			return;
+	scalars = (char **)must(realloc(scalars, (size_t)(nscalars + 1) * sizeof(char *)));
+	scalars[nscalars] = (char *)must(malloc(3));
+	strcpy(scalars[nscalars++], name);
+}
+
+static ARRAY *find_array(const char *name)
+{
+	int i;
+
+	for (i = 0; i < narrays; ++i)
+		if (!strcmp(arrays[i].name, name))
+			return &arrays[i];
+	return 0;
+}
+
+static ARRAY *add_array(const char *name, int dims)
+{
+	ARRAY *a;
+
+	arrays = (ARRAY *)must(realloc(arrays, (size_t)(narrays + 1) * sizeof(ARRAY)));
+	a = &arrays[narrays++];
+	memset(a, 0, sizeof(*a));
+	strcpy(a->name, name);
+	a->dims = dims;
+	return a;
+}
+
+static int32_t array_cells(const ARRAY *a)
+{
+	int32_t n = 1;
+	int i;
+
+	for (i = 0; i < a->dims; ++i)
+		n *= a->size[i] + 1;
+	return n;
+}
+
+/* Expressions */
+
+static NODE *node(int kind)
+{
+	NODE *n;
+
+	if (nnodes == MAX_NODES)
+		fail("statement too complex");
+	n = &nodes[nnodes++];
+	memset(n, 0, sizeof(*n));
+	n->kind = kind;
+	return n;
+}
+
+static NODE *binary(int op, NODE *a, NODE *b)
+{
+	NODE *n = node(N_BIN);
+
+	n->op = op;
+	n->a = a;
+	n->b = b;
+	return n;
+}
+
+static NODE *expression(void);
+
+static NODE *primary(void)
+{
+	NODE *n;
+	int t = peek(), fn;
+
+	if (is_digit(t) || t == '.' || t == '$' || t == '%') {
+		n = node(N_NUM);
+		n->value = literal();
+		return n;
+	}
+	if (t == '(') {
+		++pos;
+		n = expression();
+		expect(')');
+		return n;
+	}
+	if (t == '"')
+		fail("strings in expressions are not supported: COMMON's strings are read-only");
+	if (t == K_SQR || t == K_INT || t == K_ABS || t == K_SGN) {
+		fn = t;
+		++pos;
+		expect('(');
+		n = node(N_FN);
+		n->op = fn;
+		n->a = expression();
+		expect(')');
+		return n;
+	}
+	if (t == K_PEEK || t == K_USR)
+		fail("%s is not supported: it reaches memory outside the data cells", token_name(t));
+	if (t == K_FN)
+		fail("DEF FN functions are not supported");
+	if (t >= K_SGN || t == K_TAB || t == K_SPC)
+		fail("%s is not supported here", token_name(t));
+	if (is_letter(t)) {
+		n = node(N_VAR);
+		variable_name(n->name);
+		if (accept('(')) {
+			n->kind = N_ARR;
+			do {
+				if (n->nargs == MAX_ARGS)
+					fail("too many subscripts");
+				n->args[n->nargs++] = expression();
+			} while (accept(','));
+			expect(')');
+		}
+		return n;
+	}
+	fail("expected a number, variable or '(', found %s", token_name(t));
+	return 0;
+}
+
+/* The right operand of ^: a primary, possibly negated */
+static NODE *power(void)
+{
+	NODE *n = primary(), *e;
+	int negative;
+
+	while (accept(K_POW)) {
+		negative = 0;
+		while (peek() == K_MINUS || peek() == K_PLUS)
+			negative ^= tok[pos++] == K_MINUS;
+		e = primary();
+		if (negative) {
+			if (e->kind != N_NUM)
+				fail("^ needs a whole number constant, or .5");
+			e->value = -e->value;
+		}
+		n = binary(O_POW, n, e);
+	}
+	return n;
+}
+
+static NODE *unary(void)
+{
+	NODE *n;
+
+	if (accept(K_MINUS)) {
+		n = unary();
+		if (n->kind == N_NUM) {
+			n->value = -n->value;
+			return n;
+		}
+		{
+			NODE *m = node(N_NEG);
+			m->a = n;
+			return m;
+		}
+	}
+	if (accept(K_PLUS))
+		return unary();
+	return power();
+}
+
+static NODE *product(void)
+{
+	NODE *n = unary();
+
+	for (;;) {
+		if (accept(K_MUL))
+			n = binary(O_MUL, n, unary());
+		else if (accept(K_DIV))
+			n = binary(O_DIV, n, unary());
+		else
+			return n;
+	}
+}
+
+static NODE *sum(void)
+{
+	NODE *n = product();
+
+	for (;;) {
+		if (accept(K_PLUS))
+			n = binary(O_ADD, n, product());
+		else if (accept(K_MINUS))
+			n = binary(O_SUB, n, product());
+		else
+			return n;
+	}
+}
+
+static NODE *relation(void)
+{
+	NODE *n = sum();
+	int lt, gt, eq, op;
+
+	for (;;) {
+		lt = gt = eq = 0;
+		while (peek() == K_LT || peek() == K_GT || peek() == K_EQ) {
+			if (peek() == K_LT)
+				++lt;
+			else if (peek() == K_GT)
+				++gt;
+			else
+				++eq;
+			++pos;
+		}
+		if (lt + gt + eq == 0)
+			return n;
+		if (lt > 1 || gt > 1 || eq > 1)
+			fail("bad comparison");
+		op = lt && gt ? O_NE : lt && eq ? O_LE : gt && eq ? O_GE : lt ? O_LT : gt ? O_GT : O_EQ;
+		n = binary(op, n, sum());
+	}
+}
+
+/* AND, OR and NOT are bitwise in BASIC V2; on comparisons (true is -1,
+   false 0) that is the same as logical, so only those are accepted */
+static int boolean(const NODE *n)
+{
+	return n->kind == N_NOT || (n->kind == N_BIN && n->op >= O_AND);
+}
+
+static NODE *negation(void)
+{
+	NODE *n;
+
+	if (accept(K_NOT)) {
+		n = node(N_NOT);
+		n->a = negation();
+		if (!boolean(n->a))
+			fail("NOT works only on comparisons here (it is bitwise on numbers in BASIC V2)");
+		return n;
+	}
+	return relation();
+}
+
+static NODE *conjunction(void)
+{
+	NODE *n = negation(), *b;
+
+	while (accept(K_AND)) {
+		b = negation();
+		if (!boolean(n) || !boolean(b))
+			fail("AND works only on comparisons here (it is bitwise on numbers in BASIC V2)");
+		n = binary(O_AND, n, b);
+	}
+	return n;
+}
+
+static NODE *expression(void)
+{
+	NODE *n = conjunction(), *b;
+
+	while (accept(K_OR)) {
+		b = conjunction();
+		if (!boolean(n) || !boolean(b))
+			fail("OR works only on comparisons here (it is bitwise on numbers in BASIC V2)");
+		n = binary(O_OR, n, b);
+	}
+	return n;
+}
+
+/* Code generation: a value goes to register d, using d and above */
+
+static void check_register(int d)
+{
+	if (d >= REGISTERS)
+		fail("expression too complex for 10 registers");
+}
+
+static void value(const NODE *n, int d);
+static void condition(const NODE *n, int d, const char *label, int sense);
+
+/* The name of an internal label */
+static const char *label_name(int label, char *buf)
+{
+	sprintf(buf, "_%d", label);
+	return buf;
+}
+
+static void bad_subscript_check(int r, int largest)
+{
+	check_register(r + 1);
+	used_badsub = 1;
+	emit("\tEXT(S2, 'FLOOR \\eR%d \\eR%d')\n", r, r);
+	emit("\tTST(R%d)\n\tBRN(_BADSUB)\n", r);
+	emit("\tSET(R%d, %d)\n\tCMR(R%d, R%d)\n\tBRG(_BADSUB)\n", r + 1, largest, r, r + 1);
+}
+
+/* The cell index of an array element in register d */
+static void element(const NODE *n, int d)
+{
+	ARRAY *a = find_array(n->name);
+	int i;
+
+	if (!a) {
+		/* not dimensioned: 0 to 10 in each dimension, as in BASIC V2 */
+		a = add_array(n->name, n->nargs);
+		for (i = 0; i < n->nargs; ++i)
+			a->size[i] = 10;
+	}
+	if (a->dims != n->nargs)
+		fail("%s() has %d dimension%s, not %d", n->name, a->dims, a->dims == 1 ? "" : "s",
+			n->nargs);
+	check_register(d + 1);
+	value(n->args[0], d);
+	bad_subscript_check(d, a->size[0]);
+	for (i = 1; i < n->nargs; ++i) {
+		emit("\tSET(R%d, %d)\n\tMUL(R%d, R%d, R%d)\n", d + 1, a->size[i] + 1, d, d, d + 1);
+		value(n->args[i], d + 1);
+		bad_subscript_check(d + 1, a->size[i]);
+		emit("\tADD(R%d, R%d, R%d)\n", d, d, d + 1);
+	}
+	emit("\tSET(R%d, A_%s)\n\tADD(R%d, R%d, R%d)\n", d + 1, n->name, d, d, d + 1);
+}
+
+static void value(const NODE *n, int d)
+{
+	static const char *ops[] = {"ADD", "SUB", "MUL", "DIV"};
+	char name[16];
+	int l1, l2, i;
+
+	check_register(d);
+	switch (n->kind) {
+	case N_NUM:
+		emit("\tSET(R%d, %s)\n", d, number_text(n->value));
+		return;
+	case N_VAR:
+		use_scalar(n->name);
+		emit("\tLDD(R%d, V_%s)\n", d, n->name);
+		return;
+	case N_ARR:
+		element(n, d);
+		emit("\tLDI(R%d, R%d)\n", d, d);
+		return;
+	case N_NEG:
+		check_register(d + 1);
+		value(n->a, d);
+		emit("\tSET(R%d, 0)\n\tSUB(R%d, R%d, R%d)\n", d + 1, d, d + 1, d);
+		return;
+	case N_FN:
+		value(n->a, d);
+		switch (n->op) {
+		case K_SQR:
+			emit("\tEXT(S2, 'SQRT \\eR%d \\eR%d')\n", d, d);
+			return;
+		case K_INT:
+			emit("\tEXT(S2, 'FLOOR \\eR%d \\eR%d')\n", d, d);
+			return;
+		case K_ABS:
+			check_register(d + 1);
+			l1 = new_label();
+			emit("\tTST(R%d)\n\tBRP(_%d)\n\tBRZ(_%d)\n", d, l1, l1);
+			emit("\tSET(R%d, 0)\n\tSUB(R%d, R%d, R%d)\n", d + 1, d, d + 1, d);
+			place(l1);
+			return;
+		default:	/* SGN */
+			l1 = new_label();
+			l2 = new_label();
+			emit("\tTST(R%d)\n\tBRZ(_%d)\n\tBRN(_%d)\n", d, l2, l1);
+			emit("\tSET(R%d, 1)\n\tBRI(_%d)\n", d, l2);
+			place(l1);
+			emit("\tSET(R%d, -1)\n", d);
+			place(l2);
+			return;
+		}
+	case N_BIN:
+		if (n->op <= O_DIV) {
+			check_register(d + 1);
+			value(n->a, d);
+			value(n->b, d + 1);
+			emit("\t%s(R%d, R%d, R%d)\n", ops[n->op], d, d, d + 1);
+			return;
+		}
+		if (n->op == O_POW) {
+			if (n->b->kind != N_NUM)
+				fail("^ needs a whole number constant, or .5");
+			if (n->b->value == CMN_SCALE / 2) {
+				value(n->a, d);
+				emit("\tEXT(S2, 'SQRT \\eR%d \\eR%d')\n", d, d);
+				return;
+			}
+			if (n->b->value < 0 || n->b->value % CMN_SCALE || n->b->value > 32 * CMN_SCALE)
+				fail("^ needs a whole number constant from 0 to 32, or .5");
+			if (!n->b->value) {
+				emit("\tSET(R%d, 1)\n", d);
+				return;
+			}
+			check_register(d + 1);
+			value(n->a, d);
+			if (n->b->value > CMN_SCALE)
+				emit("\tCPR(R%d, R%d)\n", d + 1, d);
+			for (i = 1; i < n->b->value / CMN_SCALE; ++i)
+				emit("\tMUL(R%d, R%d, R%d)\n", d, d, d + 1);
+			return;
+		}
+		/* a comparison, AND or OR: -1 or 0, below */
+		/* fall through */
+	default:
+		l1 = new_label();
+		l2 = new_label();
+		condition(n, d, label_name(l1, name), 1);
+		emit("\tSET(R%d, 0)\n\tBRI(_%d)\n", d, l2);
+		place(l1);
+		emit("\tSET(R%d, -1)\n", d);
+		place(l2);
+		return;
+	}
+}
+
+/* Branch to label if the truth of n is sense; otherwise fall through */
+static void condition(const NODE *n, int d, const char *label, int sense)
+{
+	/* flags for each comparison when true: E, G, L */
+	static const char *when[][2] = {
+		{"BRE", 0}, {"BRG", "BRL"}, {"BRL", 0}, {"BRG", 0}, {"BRL", "BRE"}, {"BRG", "BRE"}
+	};
+	static const char *unless[][2] = {
+		{"BRG", "BRL"}, {"BRE", 0}, {"BRG", "BRE"}, {"BRL", "BRE"}, {"BRG", 0}, {"BRL", 0}
+	};
+	const char *(*set)[2];
+	char name[16];
+	int skip, c;
+
+	if (n->kind == N_NOT) {
+		condition(n->a, d, label, !sense);
+		return;
+	}
+	if (n->kind == N_BIN && (n->op == O_AND || n->op == O_OR)) {
+		if ((n->op == O_AND) == sense) {
+			/* both must be: AND true, or OR false */
+			skip = new_label();
+			condition(n->a, d, label_name(skip, name), !sense);
+			condition(n->b, d, label, sense);
+			place(skip);
+		} else {
+			condition(n->a, d, label, sense);
+			condition(n->b, d, label, sense);
+		}
+		return;
+	}
+	if (n->kind == N_BIN && n->op >= O_EQ) {
+		check_register(d + 1);
+		value(n->a, d);
+		value(n->b, d + 1);
+		emit("\tCMR(R%d, R%d)\n", d, d + 1);
+		c = n->op - O_EQ;
+		set = sense ? when : unless;
+		emit("\t%s(%s)\n", set[c][0], label);
+		if (set[c][1])
+			emit("\t%s(%s)\n", set[c][1], label);
+		return;
+	}
+	/* any other value: true if not zero */
+	value(n, d);
+	emit("\tTST(R%d)\n", d);
+	if (sense)
+		emit("\tBRP(%s)\n\tBRN(%s)\n", label, label);
+	else
+		emit("\tBRZ(%s)\n", label);
+}
+
+/* A label for a line number, as a branch target */
+static void branch(const char *op, uint32_t line)
+{
+	emit("\t%s(L%lu)\n", op, (unsigned long)line);
+}
+
+/* Store register r in a variable or array element (parsed in n),
+   computing an index in registers above r */
+static void store(const NODE *n, int r, int free)
+{
+	if (n->kind == N_VAR) {
+		use_scalar(n->name);
+		emit("\tSVD(R%d, V_%s)\n", r, n->name);
+		return;
+	}
+	element(n, free);
+	emit("\tSVI(R%d, R%d)\n", free, r);
+}
+
+static NODE *target(void)
+{
+	NODE *n = primary();
+
+	if (n->kind != N_VAR && n->kind != N_ARR)
+		fail("expected a variable");
+	return n;
+}
+
+/* Statements */
+
+static void statement(int next_label);
+
+static void print_statement(void)
+{
+	char text[MAX_TEXT];
+	int k = 0, newline = 1, t, n, i;
+	NODE *e;
+
+	text[0] = '\0';
+	while (!end_of_statement()) {
+		t = peek();
+		newline = 1;
+		if (accept(';')) {
+			newline = 0;
+			continue;
+		}
+		if (t == ',')
+			fail("PRINT with ',' (tab zones) is not supported: use ';'");
+		if (t == K_TAB)
+			fail("TAB( is not supported: use SPC(");
+		if (accept('"')) {
+			for (n = pos; pos < ntok && tok[pos] != '"'; ++pos)
+				;
+			{
+				char raw[MAX_TEXT];
+				for (i = 0; n + i < pos && i < MAX_TEXT - 1; ++i)
+					raw[i] = (char)tok[n + i];
+				raw[i] = '\0';
+				quote(text, sizeof(text), raw, strlen(raw));
+			}
+			accept('"');
+			continue;
+		}
+		if (accept(K_SPC)) {
+			e = expression();
+			expect(')');
+			if (e->kind != N_NUM || e->value < 0 || e->value % CMN_SCALE || e->value > 255 * CMN_SCALE)
+				fail("SPC( needs a whole number constant from 0 to 255");
+			for (i = 0; i < e->value / CMN_SCALE; ++i)
+				quote(text, sizeof(text), " ", 1);
+			continue;
+		}
+		if (k == REGISTERS - 4) {
+			emit("\tEXT(S1, 'CON %s')\n", text);
+			text[0] = '\0';
+			k = 0;
+		}
+		if (accept(K_CHR)) {
+			expect('(');
+			value(expression(), k);
+			expect(')');
+			sprintf(text + strlen(text), "\\eC%d", k++);
+			continue;
+		}
+		value(expression(), k);
+		sprintf(text + strlen(text), "\\eB%d", k++);
+	}
+	if (newline)
+		strcat(text, "\\n");
+	if (*text)
+		emit("\tEXT(S1, 'CON %s')\n", text);
+}
+
+static void input_statement(void)
+{
+	char prompt[MAX_TEXT], refs[64];
+	NODE *targets[REGISTERS];
+	int n = 0, i, start, again, ok;
+
+	prompt[0] = '\0';
+	if (accept('"')) {
+		for (start = pos; pos < ntok && tok[pos] != '"'; ++pos)
+			;
+		{
+			char raw[MAX_TEXT];
+			for (i = 0; start + i < pos && i < MAX_TEXT - 1; ++i)
+				raw[i] = (char)tok[start + i];
+			raw[i] = '\0';
+			quote(prompt, sizeof(prompt), raw, strlen(raw));
+		}
+		expect('"');
+		expect(';');
+	}
+	strcat(prompt, "? ");
+	refs[0] = '\0';
+	do {
+		if (n == REGISTERS)
+			fail("INPUT of more than 10 values is not supported");
+		targets[n] = target();
+		sprintf(refs + strlen(refs), "%s\\eD%d", n ? " " : "", n);
+		++n;
+	} while (accept(','));
+	if (!end_of_statement())
+		fail("expected ':' or the end of the line, found %s", token_name(peek()));
+
+	start = new_label();
+	again = new_label();
+	ok = new_label();
+	place(start);
+	emit("\tEXT(S0, 'CON %s%s')\n", prompt, refs);
+	emit("\tBRU(_END)\n\tBRO(_%d)\n\tBRI(_%d)\n", again, ok);
+	place(again);
+	emit("\tEXT(S1, 'CON ?REDO FROM START\\n')\n\tBRI(_%d)\n", start);
+	place(ok);
+	for (i = 0; i < n; ++i)
+		store(targets[i], i, n);
+}
+
+static void for_statement(void)
+{
+	FOR_LOOP *f;
+	NODE *start, *limit, *step = 0;
+	char name[3];
+	int i;
+
+	variable_name(name);
+	if (peek() == '(')
+		fail("a FOR variable can't be an array element");
+	for (i = 0; i < nloops; ++i)
+		if (!strcmp(loops[i].name, name))
+			fail("FOR %s inside a FOR %s loop", name, name);
+	if (nloops == MAX_FOR)
+		fail("FOR loops nested too deeply");
+	expect(K_EQ);
+	start = expression();
+	expect(K_TO);
+	limit = expression();
+	if (accept(K_STEP))
+		step = expression();
+
+	f = &loops[nloops++];
+	memset(f, 0, sizeof(*f));
+	strcpy(f->name, name);
+	if (for_ids == MAX_FOR_IDS)
+		fail("too many FOR statements");
+	f->id = ++for_ids;
+	use_scalar(name);
+	value(start, 0);
+	emit("\tSVD(R0, V_%s)\n", name);
+	if (limit->kind == N_NUM) {
+		f->limit_const = 1;
+		f->limit = limit->value;
+	} else {
+		value(limit, 0);
+		emit("\tSVD(R0, F%d_LIMIT)\n", f->id);
+		limit_cell[f->id] = 1;
+	}
+	if (!step) {
+		f->step = CMN_SCALE;
+	} else if (step->kind == N_NUM) {
+		f->step = step->value;
+	} else {
+		f->step_kind = 1;
+		value(step, 0);
+		emit("\tSVD(R0, F%d_STEP)\n", f->id);
+		step_cell[f->id] = 1;
+	}
+	emit("F%d_BODY\n", f->id);
+}
+
+static void next_one(const char *name)
+{
+	FOR_LOOP *f;
+	int neg, done;
+
+	if (!nloops)
+		fail("NEXT without FOR");
+	f = &loops[nloops - 1];
+	if (name && strcmp(name, f->name))
+		fail("NEXT %s, but the open loop is FOR %s", name, f->name);
+	--nloops;
+
+	emit("\tLDD(R0, V_%s)\n", f->name);
+	if (f->step_kind) {
+		emit("\tLDD(R2, F%d_STEP)\n\tADD(R0, R0, R2)\n", f->id);
+	} else if (f->step == CMN_SCALE) {
+		emit("\tINR(R0)\n");
+	} else {
+		emit("\tSET(R2, %s)\n\tADD(R0, R0, R2)\n", number_text(f->step));
+	}
+	emit("\tSVD(R0, V_%s)\n", f->name);
+	if (f->limit_const)
+		emit("\tSET(R1, %s)\n", number_text(f->limit));
+	else
+		emit("\tLDD(R1, F%d_LIMIT)\n", f->id);
+
+	if (f->step_kind) {
+		neg = new_label();
+		done = new_label();
+		emit("\tTST(R2)\n\tBRN(_%d)\n", neg);
+		emit("\tCMR(R0, R1)\n\tBRL(F%d_BODY)\n\tBRE(F%d_BODY)\n\tBRI(_%d)\n", f->id, f->id, done);
+		place(neg);
+		emit("\tCMR(R0, R1)\n\tBRG(F%d_BODY)\n\tBRE(F%d_BODY)\n", f->id, f->id);
+		place(done);
+	} else if (f->step > 0) {
+		emit("\tCMR(R0, R1)\n\tBRL(F%d_BODY)\n\tBRE(F%d_BODY)\n", f->id, f->id);
+	} else if (f->step < 0) {
+		emit("\tCMR(R0, R1)\n\tBRG(F%d_BODY)\n\tBRE(F%d_BODY)\n", f->id, f->id);
+	} else {
+		/* STEP 0 never ends in BASIC V2 */
+		emit("\tBRI(F%d_BODY)\n", f->id);
+	}
+}
+
+static void next_statement(void)
+{
+	char name[3];
+
+	if (end_of_statement()) {
+		next_one(0);
+		return;
+	}
+	do {
+		variable_name(name);
+		next_one(name);
+	} while (accept(','));
+}
+
+static void on_statement(void)
+{
+	uint32_t targets[64];
+	int n = 0, gosub, i, end;
+	int calls[64];
+
+	value(expression(), 0);
+	if (accept(K_GOSUB))
+		gosub = 1;
+	else if (accept(K_GOTO))
+		gosub = 0;
+	else if (accept(K_GO) && accept(K_TO))
+		gosub = 0;
+	else
+		fail("expected GOTO or GOSUB after ON");
+	do {
+		if (n == 64)
+			fail("too many line numbers after ON");
+		targets[n++] = line_number();
+	} while (accept(','));
+
+	emit("\tEXT(S2, 'FLOOR \\eR0 \\eR0')\n");
+	for (i = 0; i < n; ++i) {
+		emit("\tSET(R1, %d)\n\tCMR(R0, R1)\n", i + 1);
+		if (gosub) {
+			calls[i] = new_label();
+			emit("\tBRE(_%d)\n", calls[i]);
+		} else {
+			branch("BRE", targets[i]);
+		}
+	}
+	if (gosub) {
+		end = new_label();
+		emit("\tBRI(_%d)\n", end);
+		for (i = 0; i < n; ++i) {
+			place(calls[i]);
+			branch("BRS", targets[i]);
+			emit("\tBRI(_%d)\n", end);
+		}
+		place(end);
+	}
+}
+
+static void if_statement(int next_label)
+{
+	NODE *c = expression();
+	char name[16];
+	int go = 0;
+
+	if (accept(K_GOTO)) {
+		go = 1;
+	} else if (accept(K_GO)) {
+		expect(K_TO);
+		go = 1;
+	} else {
+		expect(K_THEN);
+	}
+	if (go || is_digit(peek())) {
+		/* IF ... THEN n, IF ... GOTO n */
+		sprintf(name, "L%lu", (unsigned long)line_number());
+		condition(c, 0, name, 1);
+		return;
+	}
+	/* the rest of the line runs only if the condition holds */
+	condition(c, 0, label_name(next_label, name), 0);
+	statement(next_label);
+}
+
+static void skip_to_end_of_statement(void)
+{
+	int quoted = 0;
+
+	while (pos < ntok && (quoted || tok[pos] != ':')) {
+		if (tok[pos] == '"')
+			quoted = !quoted;
+		++pos;
+	}
+}
+
+/* One statement, and those after it separated by ':' */
+static void statement(int next_label)
+{
+	NODE *n;
+	int t;
+
+	for (;;) {
+		while (accept(':'))
+			;
+		if (peek() == T_END)
+			return;
+		nnodes = 0;
+		t = peek();
+		if (t >= 256)
+			++pos;
+		switch (t) {
+		case K_REM:
+			pos = ntok;
+			return;
+		case K_DATA:
+		case K_DIM:
+			/* handled before translating */
+			skip_to_end_of_statement();
+			break;
+		case K_PRINT:
+			print_statement();
+			break;
+		case K_INPUT:
+			input_statement();
+			break;
+		case K_IF:
+			if_statement(next_label);
+			return;
+		case K_GOTO:
+			branch("BRI", line_number());
+			break;
+		case K_GO:
+			expect(K_TO);
+			branch("BRI", line_number());
+			break;
+		case K_GOSUB:
+			branch("BRS", line_number());
+			break;
+		case K_RETURN:
+			emit("\tRTN\n");
+			break;
+		case K_ON:
+			on_statement();
+			break;
+		case K_FOR:
+			for_statement();
+			break;
+		case K_NEXT:
+			next_statement();
+			break;
+		case K_READ:
+			if (!ndata)
+				fail("READ, but the program has no DATA");
+			used_read = 1;
+			do {
+				n = target();
+				emit("\tBRS(_READ)\n");
+				store(n, 1, 2);
+			} while (accept(','));
+			break;
+		case K_RESTORE:
+			if (!ndata)
+				fail("RESTORE, but the program has no DATA");
+			emit("\tSET(R0, D_0)\n\tSVD(R0, DATAPTR)\n");
+			break;
+		case K_END:
+		case K_STOP:
+			emit("\tESC\n");
+			break;
+		case K_POKE:
+		case K_SYS:
+		case K_WAIT:
+			fail("%s is not supported: it reaches memory outside the data cells", token_name(t));
+			break;
+		case K_LET:
+			t = peek();
+			/* fall through */
+		default:
+			if (!is_letter(t)) {
+				if (t >= 256 && t < K_TAB)
+					fail("%s is not supported", token_name(t));
+				if (t >= 256)
+					fail("expected a statement, found %s (BASIC V2 finds keywords inside names)",
+						token_name(t));
+				fail("expected a statement, found %s", token_name(t));
+			}
+			n = target();
+			expect(K_EQ);
+			value(expression(), 0);
+			store(n, 0, 1);
+			break;
+		}
+		if (!end_of_statement())
+			fail("expected ':' or the end of the line, found %s", token_name(peek()));
+	}
+}
+
+/* Before translating: DIM sizes and DATA values, anywhere in the program */
+
+static void collect_dim(void)
+{
+	char name[3];
+	NODE *e;
+	ARRAY *a;
+	int dims, size[MAX_ARGS], i;
+
+	do {
+		variable_name(name);
+		expect('(');
+		dims = 0;
+		do {
+			if (dims == MAX_ARGS)
+				fail("too many dimensions");
+			nnodes = 0;
+			e = expression();
+			if (e->kind != N_NUM || e->value < 0 || e->value % CMN_SCALE)
+				fail("DIM needs whole number constants");
+			size[dims++] = (int)(e->value / CMN_SCALE);
+		} while (accept(','));
+		expect(')');
+		if (find_array(name))
+			fail("%s() is dimensioned twice", name);
+		a = add_array(name, dims);
+		a->declared = 1;
+		for (i = 0; i < dims; ++i)
+			a->size[i] = size[i];
+		if (array_cells(a) > 1664)
+			fail("%s() has %ld elements, more than a job can hold", name, (long)array_cells(a));
+	} while (accept(','));
+}
+
+static void collect_data(void)
+{
+	int negative, start;
+	int32_t v;
+
+	do {
+		negative = 0;
+		start = pos;
+		if (accept(K_MINUS) || accept('-'))
+			negative = 1;
+		else if (!accept(K_PLUS))
+			accept('+');
+		if (peek() == ',' || peek() == ':' || peek() == T_END) {
+			v = 0;	/* an empty item reads as 0 */
+		} else if (peek() == '"' || (!is_digit(peek()) && peek() != '.' && peek() != '$'
+				&& peek() != '%')) {
+			fail("DATA may hold only numbers here");
+			v = 0;
+		} else {
+			v = literal();
+		}
+		(void)start;
+		data = (int32_t *)must(realloc(data, (size_t)(ndata + 1) * sizeof(int32_t)));
+		data[ndata++] = negative ? -v : v;
+	} while (accept(','));
+	if (!end_of_statement())
+		fail("DATA may hold only numbers here");
+}
+
+/* DATA items are not crunched: spaces are kept, so drop them here */
+static void collect(int i)
+{
+	int quoted = 0, k, j;
+
+	tok = lines[i].tokens;
+	ntok = lines[i].count;
+	for (pos = 0; pos < ntok; ) {
+		if (tok[pos] == '"')
+			quoted = !quoted;
+		if (quoted) {
+			++pos;
+			continue;
+		}
+		if (tok[pos] == K_REM)
+			return;
+		if (tok[pos] == K_DIM) {
+			++pos;
+			collect_dim();
+			continue;
+		}
+		if (tok[pos] == K_DATA) {
+			++pos;
+			/* remove spaces up to the end of the statement */
+			for (k = j = pos; k < ntok && tok[k] != ':'; ++k)
+				if (tok[k] != ' ')
+					tok[j++] = tok[k];
+			memmove(tok + j, tok + k, (size_t)(ntok - k + 1) * sizeof(int));
+			ntok -= k - j;
+			lines[i].count = ntok;
+			/* uppercase letters in DATA, as in numbers like 1E3 */
+			for (k = pos; k < ntok && tok[k] != ':'; ++k)
+				tok[k] = upper(tok[k]);
+			collect_data();
+			continue;
+		}
+		++pos;
+	}
+}
+
+/* Reading the source */
+
+static void read_source(FILE *in)
+{
+	char text[MAX_TEXT + 2];
+	int source_line = 0, t[MAX_TOKENS], n;
+	const char *s;
+	uint32_t number;
+	size_t len;
+	LINE *l;
+
+	while (fgets(text, sizeof(text), in)) {
+		++source_line;
+		len = strlen(text);
+		if (len && text[len - 1] != '\n' && !feof(in)) {
+			fprintf(stderr, "%s:%d: line too long\n", source, source_line);
+			++errors;
+			return;
+		}
+		while (len && (text[len - 1] == '\n' || text[len - 1] == '\r'))
+			text[--len] = '\0';
+		for (s = text; *s == ' ' || *s == '\t'; ++s)
+			;
+		if (!*s)
+			continue;
+		if (!is_digit(*s)) {
+			fprintf(stderr, "%s:%d: a BASIC line must start with its number\n", source,
+				source_line);
+			++errors;
+			continue;
+		}
+		for (number = 0; is_digit(*s); ++s) {
+			number = number * 10 + (uint32_t)(*s - '0');
+			if (number > 63999)
+				break;
+		}
+		if (number > 63999) {
+			fprintf(stderr, "%s:%d: line number out of range\n", source, source_line);
+			++errors;
+			continue;
+		}
+		if (nlines && number <= lines[nlines - 1].number) {
+			fprintf(stderr, "%s:%d: line %lu is not after line %lu\n", source, source_line,
+				(unsigned long)number, (unsigned long)lines[nlines - 1].number);
+			++errors;
+			continue;
+		}
+		if ((n = crunch(s, t)) < 0) {
+			fprintf(stderr, "%s:%d: line too long\n", source, source_line);
+			++errors;
+			continue;
+		}
+		lines = (LINE *)must(realloc(lines, (size_t)(nlines + 1) * sizeof(LINE)));
+		l = &lines[nlines++];
+		l->number = number;
+		l->source_line = source_line;
+		l->text = (char *)must(malloc(strlen(text) + 1));
+		strcpy(l->text, text);
+		l->count = n;
+		l->tokens = (int *)must(malloc((size_t)(n + 1) * sizeof(int)));
+		memcpy(l->tokens, t, (size_t)(n + 1) * sizeof(int));
+	}
+}
+
+static void write_data(FILE *f)
+{
+	int i, j;
+
+	fprintf(f, "\nRDT(VARIABLES)\n");
+	if (ndata) {
+		fprintf(f, "\tDEF(DATAPTR, D_0)\n");
+		for (i = 0; i < ndata; ++i)
+			fprintf(f, "\tDEF(D_%d, %s)\n", i, number_text(data[i]));
+	}
+	for (i = 0; i < nscalars; ++i)
+		fprintf(f, "V_%s\tRES(1)\n", scalars[i]);
+	for (i = 0; i < narrays; ++i) {
+		fprintf(f, "A_%s\tRES(%ld)\t\t; %s(", arrays[i].name, (long)array_cells(&arrays[i]),
+			arrays[i].name);
+		for (j = 0; j < arrays[i].dims; ++j)
+			fprintf(f, "%s%d", j ? "," : "", arrays[i].size[j]);
+		fprintf(f, ")\n");
+	}
+	for (i = 1; i <= for_ids; ++i) {
+		if (limit_cell[i])
+			fprintf(f, "F%d_LIMIT\tRES(1)\n", i);
+		if (step_cell[i])
+			fprintf(f, "F%d_STEP\tRES(1)\n", i);
+	}
+	fprintf(f, "END(VARIABLES)\n");
+}
+
+int main(int argc, char **argv)
+{
+	static const char *output;
+	static char *made;
+	char *dot;
+	FILE *in, *f;
+	int i, next;
+
+	for (i = 1; i < argc - 1; ++i) {
+		if (!strcmp(argv[i], "-o") && i + 2 < argc)
+			output = argv[++i];
+		else
+			break;
+	}
+	if (i != argc - 1 || argv[i][0] == '-') {
+		fprintf(stderr, "usage: cmbasic [-o out.cmn] prog.bas\n");
+		return 1;
+	}
+	source = argv[i];
+	if (!output) {
+		made = (char *)must(malloc(strlen(source) + 5));
+		strcpy(made, source);
+		dot = strrchr(made, '.');
+		if (dot && !strchr(dot, '/'))
+			*dot = '\0';
+		strcat(made, ".cmn");
+		output = made;
+	}
+	if (!(in = fopen(source, "r"))) {
+		fprintf(stderr, "%s: cannot read\n", source);
+		return 1;
+	}
+	current = -1;
+	read_source(in);
+	fclose(in);
+
+	for (current = 0; current < nlines; ++current)
+		if (!setjmp(bail))
+			collect(current);
+
+	emit("; Translated from %s by cmbasic. Each BASIC line is followed by its code.\n\n",
+		source);
+	emit("RCD(BASIC)\n");
+	for (current = 0; current < nlines; ++current) {
+		emit("; %s\nL%lu\n", lines[current].text, (unsigned long)lines[current].number);
+		tok = lines[current].tokens;
+		ntok = lines[current].count;
+		pos = 0;
+		next = new_label();
+		if (!setjmp(bail))
+			statement(next);
+		emit("_%d\n", next);
+	}
+	current = -1;
+	for (i = 0; i < nloops; ++i) {
+		fprintf(stderr, "%s: FOR %s has no NEXT\n", source, loops[i].name);
+		++errors;
+	}
+	emit("_END\n\tESC\n");
+	if (used_badsub)
+		emit("_BADSUB\n\tEXT(S9, 'ABORT ?BAD SUBSCRIPT ERROR')\n");
+	if (used_read) {
+		emit("_READ\n\tLDD(R0, DATAPTR)\n\tSET(R1, D_0 + %d)\n\tCMR(R0, R1)\n\tBRL(_READ1)\n",
+			ndata);
+		emit("\tEXT(S9, 'ABORT ?OUT OF DATA ERROR')\n");
+		emit("_READ1\n\tLDI(R1, R0)\n\tINR(R0)\n\tSVD(R0, DATAPTR)\n\tRTN\n");
+	}
+	emit("END(BASIC)\n");
+
+	if (errors) {
+		fprintf(stderr, "%d error%s\n", errors, errors == 1 ? "" : "s");
+		return 1;
+	}
+	if (!(f = fopen(output, "w"))) {
+		fprintf(stderr, "%s: cannot write\n", output);
+		return 1;
+	}
+	fputs(out, f);
+	write_data(f);
+	if (fclose(f)) {
+		fprintf(stderr, "%s: write failed\n", output);
+		remove(output);
+		return 1;
+	}
+	free(made);
+	return 0;
+}

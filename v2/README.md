@@ -5,18 +5,20 @@ A rewrite of v1 in portable C. Like v1, it is a small interpreted byte-code lang
 * Numbers are **fixed decimal**: a 32-bit integer that holds the value × 1000. For example, `32889` represents 32.889. The range is ±2147483.647.
 * The interpreter is **C** that uses no integer type wider than 32 bits and no floating point, so it can be ported to cc65 or oscar64. Wider products and quotients are built from 32-bit halves in `src/number.c`.
 * A **compiler** (`cmnc`) turns source into byte code, with constants and expressions built in, so `cpp`, `xa`, re2c, flex and bison are no longer needed.
+* A **translator** (`cmbasic`) turns Commodore BASIC V2 source into COMMON source. See [BASIC](#basic).
 * Byte code is **fully relocatable**: branches are PC-relative, data is addressed by cell index, and strings by offset into a read-only pool.
 
 ## Build and test
 
-    make            # bin/cmnc (compiler) and bin/cmn (interpreter)
-    make test       # number library check, then every tests/*.cmn
+    make            # bin/cmnc (compiler), bin/cmn (interpreter), bin/cmbasic (BASIC translator)
+    make test       # number library check, then every tests/*.cmn and tests/*.bas
     make portable   # fail if any source uses 64-bit or floating point types
     make cx16       # bin/CMN.PRG, the interpreter for the Commander X16 (cc65)
     make test6502   # the test suite on a 6502 build of cmn, run in cc65's sim65
     make testx16    # tests/x16/*.cmn on bin/CMN.PRG in the X16 emulator, over VIA2
     make clean
 
+    bin/cmbasic [-o out.cmn] prog.bas       # BASIC V2 to COMMON source
     bin/cmnc [-l] [-o out.cbc] prog.cmn     # -l prints a listing and the job size
     bin/cmn [-t] [-l log] [-d data] [-j list] job ...   # -t traces registers to stderr
     tests/run.sh tests/demo.cmn             # run selected tests
@@ -172,6 +174,7 @@ A log entry is always a single line. The compiler rejects `\n` and `\r` in `LOG`
 | `\e,Dn` | `,` between thousands |
 | `\ewDn` | Right-aligned in width `w` (1–99). It never truncates. |
 | `\eCn` | The character with Unicode code point `int(Rn)`, in UTF-8. Width is allowed. |
+| `\eBn` | Rn as BASIC prints a number: a space or `-`, the digits with no trailing zeros, then a space (` 5 `, `-2.5 `, ` .5 `). Below .01 it uses BASIC's exponent form (` 5E-03 `), and from a million it rounds to 2 places. No width, places or `,`. |
 
 `\eC` prints U+FFFD (�) for control characters other than tab, newline and carriage return, for surrogates, for values out of range and for invalid values. This means a program can't send terminal control sequences. UTF-8 text in string literals is printed as it is.
 
@@ -254,6 +257,32 @@ EXT(S0, 'SHR STAGE-1.DONE')              ; U if it isn't there
 
 `S0`–`S15` are functions 0–15. `S4`–`S8` and `S10`–`S15` are free, kept for categories such as graphics and sound. `EXT` of a slot with no function is a compile error. A host installs functions in `vm->fn[]`, and `cmn_system()` installs the standard ones. In the byte code, `EXT` is `fz`, where `z` is the slot.
 
+## BASIC
+
+`cmbasic` translates a Commodore BASIC V2 program, as typed on the Commander X16, into COMMON source for `cmnc`. It reads source text (one numbered line per line), not tokenized programs, since tokens differ between BASIC versions. Each BASIC line is copied into the output as a comment above its code, with its label `L<number>`, so a translation can be checked against the original. Errors give the BASIC line number, and nothing is written if there is any. The output still goes through `cmnc`, which reports a program too large for a job: split it into jobs and pass values between them with `SHR`.
+
+    bin/cmbasic prog.bas && bin/cmnc -o prog.cbc prog.cmn && bin/cmn prog.cbc
+
+Lines are crunched as BASIC V2 does: keywords are found anywhere outside strings, `REM` and `DATA`, so `TOTAL` reads as `TO TAL`, spaces are ignored, `?` is `PRINT`, and only the first two characters of a variable name count.
+
+| Translated | Notes |
+|---|---|
+| Numeric variables and arrays, `LET`, `DIM` | An array used without `DIM` has 0 to 10 in each dimension. `DIM` sizes must be constants. A subscript out of range stops with `?BAD SUBSCRIPT ERROR`. |
+| `+ - * / ^`, `= <> < > <= >=`, `AND OR NOT` | `^` needs a whole number constant from 0 to 32, or `.5`. `AND`, `OR` and `NOT` work on comparisons (true is -1, false 0), not as bitwise operators on numbers. |
+| `SQR INT ABS SGN` | `$hex` and `%binary` literals too |
+| `PRINT` (`?`), with `;`, `CHR$(n)` and `SPC(n)` | Numbers print as in BASIC, through `\eB`. `,` (tab zones) and `TAB(` are not translated. |
+| `INPUT ["prompt";] v, ...` | Up to 10 numbers on one line. A bad line prints `?REDO FROM START` and asks again. At end of input the program ends. |
+| `IF ... THEN statements`, `IF ... THEN n`, `IF ... GOTO n` | |
+| `GOTO`, `GO TO`, `GOSUB`, `RETURN`, `ON ... GOTO/GOSUB`, `END`, `STOP` | |
+| `FOR ... TO ... [STEP ...]`, `NEXT [v, ...]` | Each `NEXT` must close the innermost open `FOR` in the program text. |
+| `READ`, `DATA`, `RESTORE`, `REM` | `DATA` holds numbers. Reading past the end stops with `?OUT OF DATA ERROR`. |
+
+Not translated, by design: string variables and string functions (strings are read-only), and `PEEK`, `POKE`, `SYS`, `USR` and `WAIT`, which reach memory outside the data cells. `RND`, `SIN`, `COS`, `TAN`, `ATN`, `LOG` and `EXP` need math functions that COMMON doesn't have yet. Anything else that isn't listed is an error too, so a translation is never partial.
+
+Numbers are COMMON's: three decimal places and ±2147483.647, where BASIC V2 has floating point. A literal that loses digits gets a warning (`3.14159 rounds to 3.142`). Division by zero and overflow are run-time errors, as they are in BASIC.
+
+In `tests/`, a `.bas` file is translated, compiled and run, with directives in `REM` statements. `#TranslateError text` expects translation to fail, and `#Warning text` names a warning `cmbasic` must give. A test with no `#Warning` must translate without warnings.
+
 ## Byte-code file (`.cbc`)
 
 Each value is 16 bits, little-endian:
@@ -276,6 +305,7 @@ The loader checks that the sizes match the file and that the string pool ends wi
 * `src/number.[ch]`: fixed-decimal arithmetic, parsing and formatting (shared)
 * `src/opcodes.h`: encodings, flags and the file format (shared)
 * `src/cmnc.c`: the compiler
+* `src/cmbasic.c`: the BASIC V2 translator (host only)
 * `src/vm.[ch]`: the interpreter core, with no I/O
 * `src/system.c`: the system functions, also linked into `cmnc` for checking strings
 * `src/job.[ch]`: a block of memory for each job, a bank of extended memory on the X16

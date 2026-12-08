@@ -1,0 +1,22 @@
+; \eBn prints a number as Commodore BASIC V2 does
+
+RCD(T)
+	SET(R0, 5)
+	SET(R1, -2.5)
+	SET(R2, 0.5)
+	SET(R3, 0)
+	SET(R4, 0.005)
+	SET(R5, -0.01)
+	SET(R6, 1234567.891)
+	SET(R7, 1234567.895)
+	SET(R8, -0.001)
+	SET(R9, 100.25)
+	EXT(S1, 'CON <\eB0|\eB1|\eB2|\eB3|\eB4>\n')	; #Expect < 5 |-2.5 | .5 | 0 | 5E-03 >
+	EXT(S1, 'CON <\eB5|\eB6|\eB7>\n')		; #Expect <-.01 | 1234567.89 | 1234567.9 >
+	EXT(S1, 'CON <\eB8|\eB9>\n')			; #Expect <-1E-03 | 100.25 >
+	SET(R0, 2147483.647)
+	SET(R1, -2147483.647)
+	SET(R2, 999999.999)
+	EXT(S1, 'CON <\eB0|\eB1|\eB2>\n')		; #Expect < 2147483.65 |-2147483.65 | 999999.999 >
+	ESC
+END(T)

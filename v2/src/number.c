@@ -295,3 +295,50 @@ void cmn_format_places(int32_t v, int places, int comma, char *buf)
 		*buf++ = tmp[--i];
 	*buf = '\0';
 }
+
+void cmn_format_basic(int32_t v, char *buf)
+{
+	char digits[11];
+	uint32_t a, ip, fp;
+	int n = 0, i;
+
+	if (v == CMN_INVALID) {
+		buf[0] = '?';
+		buf[1] = '\0';
+		return;
+	}
+	*buf++ = v < 0 ? '-' : ' ';
+	a = v < 0 ? (uint32_t)0 - (uint32_t)v : (uint32_t)v;
+	if (a >= 1000000000UL)
+		a = (a + 5) / 10 * 10;
+	if (a && a < 10) {
+		/* below .01: one digit, as 1E-03 to 9E-03 */
+		*buf++ = (char)('0' + a);
+		*buf++ = 'E';
+		*buf++ = '-';
+		*buf++ = '0';
+		*buf++ = '3';
+		*buf++ = ' ';
+		*buf = '\0';
+		return;
+	}
+	ip = a / CMN_SCALE;
+	fp = a % CMN_SCALE;
+	if (ip || !fp) {
+		do {
+			digits[n++] = (char)('0' + ip % 10);
+			ip /= 10;
+		} while (ip);
+		while (n)
+			*buf++ = digits[--n];
+	}
+	if (fp) {
+		*buf++ = '.';
+		for (i = 100; fp; i /= 10) {
+			*buf++ = (char)('0' + fp / (uint32_t)i);
+			fp %= (uint32_t)i;
+		}
+	}
+	*buf++ = ' ';
+	*buf = '\0';
+}

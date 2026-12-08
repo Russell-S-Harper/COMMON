@@ -63,4 +63,11 @@ void cmn_format(int32_t v, char *buf);
    optionally a ',' between thousands; '-' is omitted if the result is zero */
 void cmn_format_places(int32_t v, int places, int comma, char *buf);
 
+/* Format as Commodore BASIC V2 prints a number: a space or '-', at most
+   9 significant digits (so two places from 1000000 up, rounded half away
+   from zero), no trailing zeros, no 0 before the point, 1E-03 to 9E-03
+   for values below .01, then a space; '?' for an invalid value. At most
+   CMN_FORMAT_LEN bytes with the terminator. */
+void cmn_format_basic(int32_t v, char *buf);
+
 #endif /* NUMBER_H */

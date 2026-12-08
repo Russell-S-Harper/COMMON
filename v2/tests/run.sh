@@ -1,7 +1,8 @@
 #!/bin/sh
 #
-# Compile and run every tests/*.cmn (or the files given) and check the result
-# against directives in the source's comments:
+# Compile and run every tests/*.cmn and tests/*.bas (or the files given) and
+# check the result against directives in the source's comments. A .bas file is
+# first translated with cmbasic; its directives go in REM statements.
 #
 #   ; #Expect text        a line the program must print, in order
 #   ; #ExpectError text   the run must fail with text in its error message
@@ -18,21 +19,39 @@
 #                         convention in tests/parts/)
 #   ; #Job @file          a job list given to cmn with -j (relative to
 #                         tests/); each .cbc it names is compiled first
+#   #TranslateError text  (.bas) translating must fail with text in its
+#                         messages
+#   #Warning text         (.bas) a warning cmbasic must give; with none,
+#                         there must be no warnings
 #
 # With neither #ExpectError nor #ExpectAbort, the run must stop normally
 # (ESC, exit status 0).
 
 cd "$(dirname "$0")/.." || exit 1
 CMNC=bin/cmnc
+CMBASIC=bin/cmbasic
 CMN=${CMN:-bin/cmn}
 pass=0
 fail=0
 
-[ $# -eq 0 ] && set -- tests/*.cmn
+[ $# -eq 0 ] && set -- tests/*.cmn tests/*.bas
 
 for src in "$@"; do
-	cbc="${src%.cmn}.cbc"
-	name=$(basename "$src" .cmn)
+	[ -e "$src" ] || continue
+	case $src in
+	*.bas)
+		cbc="${src%.bas}.cbc"
+		name=$(basename "$src" .bas)
+		cmn="${src%.bas}.gen"
+		;;
+	*)
+		cbc="${src%.cmn}.cbc"
+		name=$(basename "$src" .cmn)
+		cmn="$src"
+		;;
+	esac
+	translate_error=$(sed -n 's/.*#TranslateError \(.*\)$/\1/p' "$src")
+	warnings=$(sed -n 's/.*#Warning \(.*\)$/\1/p' "$src")
 	expect=$(sed -n 's/.*#Expect \(.*\)$/\1/p' "$src")
 	run_error=$(sed -n 's/.*#ExpectError \(.*\)$/\1/p' "$src")
 	run_abort=$(sed -n 's/.*#ExpectAbort \(.*\)$/\1/p' "$src")
@@ -65,9 +84,47 @@ $job_messages"
 		done
 	done
 
-	messages=$($CMNC -o "$cbc" "$src" 2>&1)
-	status=$?
-	if [ -n "$compile_error" ]; then
+	if [ "$cmn" != "$src" ]; then
+		translated=$($CMBASIC -o "$cmn" "$src" 2>&1)
+		status=$?
+		if [ -n "$translate_error" ]; then
+			if [ $status -eq 0 ]; then
+				problem="translated, expected error: $translate_error"
+			elif ! printf '%s' "$translated" | grep -qF "$translate_error"; then
+				problem="expected translate error '$translate_error', got:
+$translated"
+			fi
+			compile_error=skip
+		elif [ $status -ne 0 ]; then
+			problem="translate failed:
+$translated"
+		else
+			found=$(printf '%s\n' "$translated" | grep -c 'warning: ')
+			wanted=$(printf '%s' "$warnings" | grep -c .)
+			if [ "$found" -ne "$wanted" ]; then
+				problem="expected $wanted warning(s), got:
+$translated"
+			fi
+			printf '%s\n' "$warnings" | while IFS= read -r w; do
+				[ -z "$w" ] || printf '%s' "$translated" | grep -qF "$w" || echo "$w"
+			done > "$cbc.missing"
+			if [ -s "$cbc.missing" ]; then
+				problem="${problem:+$problem
+}missing warning: $(cat "$cbc.missing")"
+			fi
+			rm -f "$cbc.missing"
+		fi
+	fi
+	skip_run=""
+	if [ "$compile_error" = skip ] || { [ "$cmn" != "$src" ] && [ -n "$problem" ]; }; then
+		skip_run=1
+	else
+		messages=$($CMNC -o "$cbc" "$cmn" 2>&1)
+		status=$?
+	fi
+	if [ -n "$skip_run" ]; then
+		:
+	elif [ -n "$compile_error" ]; then
 		if [ $status -eq 0 ]; then
 			problem="compiled, expected error: $compile_error"
 		elif ! printf '%s' "$messages" | grep -qF "$compile_error"; then
@@ -131,6 +188,7 @@ $actual"
 		fi
 	fi
 
+	[ "$cmn" = "$src" ] || rm -f "$cmn"
 	if [ -z "$problem" ]; then
 		pass=$((pass + 1))
 		echo "pass  $name"
