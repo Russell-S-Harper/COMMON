@@ -749,13 +749,24 @@ static const char *label_name(int label, char *buf)
 	return buf;
 }
 
-static void bad_subscript_check(int r, int largest)
+/*
+	Check the subscript in register r, from 0 to largest. A subscript that
+	is multiplied must first be made whole (FLOOR); the last one is added
+	to a whole number, and LDI and SVI truncate the sum, so it is checked
+	as it is: 0 to just below largest + 1, which gives the same elements
+	and errors, without a system call.
+*/
+static void bad_subscript_check(int r, int largest, int last)
 {
 	check_register(r + 1);
 	used_badsub = 1;
-	emit("\tEXT(S2, 'FLOOR \\eR%d \\eR%d')\n", r, r);
+	if (!last)
+		emit("\tEXT(S2, 'FLOOR \\eR%d \\eR%d')\n", r, r);
 	emit("\tTST(R%d)\n\tBRN(_BADSUB)\n", r);
-	emit("\tSET(R%d, %d)\n\tCMR(R%d, R%d)\n\tBRG(_BADSUB)\n", r + 1, largest, r, r + 1);
+	emit("\tSET(R%d, %d)\n\tCMR(R%d, R%d)\n\tBRG(_BADSUB)\n", r + 1,
+		last ? largest + 1 : largest, r, r + 1);
+	if (last)
+		emit("\tBRE(_BADSUB)\n");
 }
 
 /* The cell index of an array element in register d */
@@ -775,11 +786,11 @@ static void element(const NODE *n, int d)
 			n->nargs);
 	check_register(d + 1);
 	value(n->args[0], d);
-	bad_subscript_check(d, a->size[0]);
+	bad_subscript_check(d, a->size[0], n->nargs == 1);
 	for (i = 1; i < n->nargs; ++i) {
 		emit("\tSET(R%d, %d)\n\tMUL(R%d, R%d, R%d)\n", d + 1, a->size[i] + 1, d, d, d + 1);
 		value(n->args[i], d + 1);
-		bad_subscript_check(d + 1, a->size[i]);
+		bad_subscript_check(d + 1, a->size[i], i == n->nargs - 1);
 		emit("\tADD(R%d, R%d, R%d)\n", d, d, d + 1);
 	}
 	emit("\tSET(R%d, A_%s)\n\tADD(R%d, R%d, R%d)\n", d + 1, n->name, d, d, d + 1);
