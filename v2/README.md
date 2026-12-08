@@ -277,6 +277,15 @@ Lines are crunched as BASIC V2 does: keywords are found anywhere outside strings
 | `FOR ... TO ... [STEP ...]`, `NEXT [v, ...]` | Each `NEXT` must close the innermost open `FOR` in the program text. |
 | `READ`, `DATA`, `RESTORE`, `REM` | `DATA` holds numbers. Reading past the end stops with `?OUT OF DATA ERROR`. |
 
+Two extensions, not in BASIC V2, reach [Sharing](#sharing) between jobs:
+
+| Extension | Translates to |
+|---|---|
+| `SHARE "TAG"[,value,...]` | `S1 SHR`: leaves up to 10 values under the tag |
+| `FETCH "TAG"[,var,...]` | `S0 SHR`: reads them back. `ST` is 0 if they were read and 64 if the tag isn't there yet (V2's end-of-file status), and the variables are then unchanged. Fetching a different number of values than were shared stops the job with `?FETCH MISMATCH ERROR`. `ST` can be read, not assigned. |
+
+`demo/` holds two BASIC jobs that share values this way, with a README for trying them on an X16. `make demo` builds and runs them.
+
 Not translated, by design: string variables and string functions (strings are read-only), and `PEEK`, `POKE`, `SYS`, `USR` and `WAIT`, which reach memory outside the data cells. `RND`, `SIN`, `COS`, `TAN`, `ATN`, `LOG` and `EXP` need math functions that COMMON doesn't have yet. Anything else that isn't listed is an error too, so a translation is never partial.
 
 Numbers are COMMON's: three decimal places and ±2147483.647, where BASIC V2 has floating point. A literal that loses digits gets a warning (`3.14159 rounds to 3.142`). Division by zero and overflow are run-time errors, as they are in BASIC.
