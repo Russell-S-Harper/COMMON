@@ -316,7 +316,9 @@ static const char *const messages[] = {
 	"unknown operation in string",
 	"abort",
 	"cannot open data file",
-	"cannot open log file"
+	"cannot open log file",
+	"unknown device in string",
+	"device not available"
 };
 
 const char *cmn_error(int status)

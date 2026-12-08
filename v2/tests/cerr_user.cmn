@@ -1,0 +1,5 @@
+; there are no user functions
+RCD(T)
+	EXT(U0, 'CON hi')		; #CompileError expected a system function S0-S15, found 'U0'
+	ESC
+END(T)

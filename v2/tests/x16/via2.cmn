@@ -1,0 +1,34 @@
+; S0 and S1 DEV VIA2 on the Commander X16, run with tests/x16/run.py.
+; The runner plays the host: each DevExpect directive is a message the
+; X16 sends and each DevSend a line the host sends back, in source order.
+
+RCD(T)
+
+	SET(R0, 1234.5)
+	EXT(S1, 'DEV VIA2 hello \e,.2D0')		; #DevExpect hello 1,234.50
+
+	; S0 DEV does not wait: U stays set until a whole line has arrived,
+	; and the host waits before it replies, so this polls more than once
+	SET(R9, 0)
+_1	INR(R9)
+	EXT(S0, 'DEV VIA2 \eD1 \eD2')			; #DevPause 0.5
+	BRU(_1)						; #DevSend 2.5, 2.25
+	BRO(_2)
+	ADD(R3, R1, R2)
+	EXT(S1, 'DEV VIA2 sum \eD3')			; #DevExpect sum 4.750
+	DCR(R9)
+	BRZ(_2)
+
+	SET(R4, $E9)
+	EXT(S1, 'DEV VIA2 caf\eC4')			; #DevExpect café
+
+	; a line that is not two numbers sets O
+_3	EXT(S0, 'DEV VIA2 \eD1 \eD2')			; #DevSend 1 2 3
+	BRU(_3)
+	BRO(_4)
+_2	EXT(S1, 'DEV VIA2 fail')
+	ESC
+_4	EXT(S1, 'DEV VIA2 done')			; #DevExpect done
+	ESC
+
+END(T)

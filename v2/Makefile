@@ -8,10 +8,10 @@ SRC	= src
 
 all: $(BIN)/cmnc $(BIN)/cmn
 
-$(BIN)/cmnc: $(SRC)/cmnc.c $(SRC)/system.c $(SRC)/vm.c $(SRC)/number.c $(SRC)/vm.h $(SRC)/system.h $(SRC)/number.h $(SRC)/opcodes.h | $(BIN)
+$(BIN)/cmnc: $(SRC)/cmnc.c $(SRC)/system.c $(SRC)/vm.c $(SRC)/number.c $(SRC)/vm.h $(SRC)/system.h $(SRC)/number.h $(SRC)/opcodes.h $(SRC)/target.h | $(BIN)
 	$(CC) $(CFLAGS) -o $@ $(SRC)/cmnc.c $(SRC)/system.c $(SRC)/vm.c $(SRC)/number.c
 
-$(BIN)/cmn: $(SRC)/cmn.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c $(SRC)/vm.h $(SRC)/system.h $(SRC)/number.h $(SRC)/opcodes.h | $(BIN)
+$(BIN)/cmn: $(SRC)/cmn.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c $(SRC)/vm.h $(SRC)/system.h $(SRC)/number.h $(SRC)/opcodes.h $(SRC)/target.h | $(BIN)
 	$(CC) $(CFLAGS) -o $@ $(SRC)/cmn.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c
 
 $(BIN):
@@ -36,16 +36,20 @@ CX16		= -t cx16 -O
 
 cx16: $(BIN)/CMN.PRG
 
-$(BIN)/CMN.PRG: $(SRC)/cmn.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c $(SRC)/vm.h $(SRC)/system.h $(SRC)/number.h $(SRC)/opcodes.h | $(BIN)
+$(BIN)/CMN.PRG: $(SRC)/cmn.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c $(SRC)/vm.h $(SRC)/system.h $(SRC)/number.h $(SRC)/opcodes.h $(SRC)/target.h | $(BIN)
 	$(CL65) $(CX16) -o $@ $(SRC)/cmn.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c
 
 # The same sources for cc65's 6502 simulator, to run the test suite on real
 # 6502 code: sim6502 has no clock, so log timestamps are all zeroes
-$(BIN)/cmn6502.prg: $(SRC)/cmn.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c $(SRC)/vm.h $(SRC)/system.h $(SRC)/number.h $(SRC)/opcodes.h | $(BIN)
+$(BIN)/cmn6502.prg: $(SRC)/cmn.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c $(SRC)/vm.h $(SRC)/system.h $(SRC)/number.h $(SRC)/opcodes.h $(SRC)/target.h | $(BIN)
 	$(CL65) -t sim6502 -O -DCMN_NO_CLOCK -o $@ $(SRC)/cmn.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c
 
 test6502: $(BIN)/cmnc $(BIN)/cmn6502.prg
 	CMN="$(CC65_HOME)/bin/sim65 $(BIN)/cmn6502.prg" ./tests/run.sh
+
+# tests/x16/*.cmn on the CX16 build in the X16 emulator, talking over VIA2
+testx16: $(BIN)/cmnc $(BIN)/CMN.PRG
+	./tests/x16/run.py
 
 # Fail if any source uses types wider than 32 bits or floating point
 portable:
@@ -54,4 +58,4 @@ portable:
 clean:
 	rm -rf $(BIN) tests/*.cbc $(SRC)/*.o
 
-.PHONY: all test portable cx16 test6502 clean
+.PHONY: all test portable cx16 test6502 testx16 clean

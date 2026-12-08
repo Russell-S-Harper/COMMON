@@ -1,6 +1,8 @@
 #ifndef NUMBER_H
 #define NUMBER_H
 
+#include "target.h"
+
 /*
 	COMMON numbers are fixed decimal: a signed 32-bit integer holding the
 	value times 1000, e.g. 32889 represents 32.889.

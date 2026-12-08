@@ -1,6 +1,8 @@
 #ifndef VM_H
 #define VM_H
 
+#include "target.h"
+
 #include <stdint.h>
 #include "opcodes.h"
 
@@ -34,10 +36,12 @@
 #define CMN_ABORT		18	/* stopped by S9 ABORT, see message */
 #define CMN_E_DATA_FILE		19
 #define CMN_E_LOG_FILE		20
+#define CMN_E_BAD_DEVICE	21
+#define CMN_E_NO_DEVICE		22
 
 typedef struct CMN_VM CMN_VM;
 
-/* A system or user function: s is its NUL terminated string argument */
+/* A system function: s is its NUL terminated string argument */
 typedef int (*CMN_FUNCTION)(CMN_VM *vm, const char *s);
 
 struct CMN_VM {

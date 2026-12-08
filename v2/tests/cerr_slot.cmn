@@ -1,0 +1,4 @@
+RCD(T)
+	EXT(S12, 'CON hi')		; #CompileError there is no system function S12
+	ESC
+END(T)

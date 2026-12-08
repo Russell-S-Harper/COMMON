@@ -1,0 +1,4 @@
+RCD(T)
+	EXT(S0, 'DEV VIA2 \eD0 \eD1')	; #ExpectError device not available
+	ESC
+END(T)

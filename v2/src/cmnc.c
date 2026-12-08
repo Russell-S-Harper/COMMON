@@ -250,13 +250,25 @@ static int reg(const char *s)
 	return 0;
 }
 
-/* S0-S9 are functions 0-9, U0-U9 are functions 15-6 */
+/* System functions S0-S15; there are no user functions, so that every
+   program uses only the functions built into the interpreter */
 static int function(const char *s)
 {
-	if ((s[0] == 'S' || s[0] == 'U') && s[1] >= '0' && s[1] <= '9' && !s[2])
-		return s[0] == 'S' ? s[1] - '0' : 15 - (s[1] - '0');
-	error("expected a function S0-S9 or U0-U9, found '%s'", s);
-	return 0;
+	int n = -1;
+
+	if (s[0] == 'S' && s[1] >= '0' && s[1] <= '9' && !s[2])
+		n = s[1] - '0';
+	else if (s[0] == 'S' && s[1] == '1' && s[2] >= '0' && s[2] <= '5' && !s[3])
+		n = 10 + s[2] - '0';
+	if (n < 0) {
+		error("expected a system function S0-S15, found '%s'", s);
+		return 0;
+	}
+	if (!cmn_functions[n]) {
+		error("there is no system function %s", s);
+		return 0;
+	}
+	return n;
 }
 
 /*
@@ -564,15 +576,15 @@ static void instruction(const MNEMONIC *m, char **args, int nargs)
 			emit(reg(args[1]) * 16 + reg(args[2]));
 			break;
 		case F_EXT:
-			emit(m->op + function(args[0]));
+			n = function(args[0]);
+			emit(m->op + (uint32_t)n);
 			if (quoted(args[1]))
 				v = string(args[1]);
 			else
 				resolve(args[1], K_STRING, &v);
 			emit16(v);
-			/* Check strings of system functions by calling them without a vm */
-			n = function(args[0]);
-			if (pass == 2 && !errors && cmn_functions[n] && (n = cmn_functions[n](0, pool + v)) != 0)
+			/* Check the string by calling the function without a vm */
+			if (pass == 2 && !errors && (n = cmn_functions[n](0, pool + v)) != 0)
 				error("%s for %s", cmn_error(n), args[0]);
 			break;
 	}

@@ -1,0 +1,4 @@
+RCD(T)
+	EXT(S1, 'DEV VIA3 hi')	; #CompileError unknown device in string for S1
+	ESC
+END(T)
