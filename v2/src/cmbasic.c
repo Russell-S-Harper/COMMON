@@ -121,7 +121,7 @@ static FOR_LOOP loops[MAX_FOR];
 #define MAX_FOR_IDS	1024
 static char limit_cell[MAX_FOR_IDS + 1], step_cell[MAX_FOR_IDS + 1];
 static int nloops, for_ids, labels;
-static int used_read, used_badsub;
+static int used_read, used_badsub, used_shrbad;
 static char *out;
 static size_t out_len, out_cap;
 
@@ -463,8 +463,8 @@ static void variable_name(char *name)
 		fail("string variables (%s$) are not supported: COMMON's strings are read-only", name);
 	if (peek() == '%')
 		fail("integer variables (%s%%) are not supported", name);
-	if (!strcmp(name, "ST") || !strcmp(name, "TI"))
-		fail("the system variable %s is not supported", name);
+	if (!strcmp(name, "TI"))
+		fail("the system variable TI is not supported");
 }
 
 static void use_scalar(const char *name)
@@ -956,7 +956,91 @@ static NODE *target(void)
 
 	if (n->kind != N_VAR && n->kind != N_ARR)
 		fail("expected a variable");
+	if (!strcmp(n->name, "ST") && n->kind == N_VAR)
+		fail("ST is set only by FETCH");
 	return n;
+}
+
+/*
+	Extensions for sharing between jobs (S0/S1 SHR), in the style of V2:
+	SHARE "TAG",value,...  leaves the values under the tag
+	FETCH "TAG",var,...    reads them back; ST is 0 if they were read and
+	                       64 if the tag isn't there yet (V2's end of file)
+	A FETCH of a different number of values than were shared stops the job.
+*/
+static int extension(const char *word)
+{
+	int i;
+
+	for (i = 0; word[i]; ++i)
+		if (pos + i >= ntok || tok[pos + i] != word[i])
+			return 0;
+	if (pos + i >= ntok || tok[pos + i] != '"')
+		return 0;
+	pos += i;
+	return 1;
+}
+
+static void tag(char *buf)
+{
+	int n = 0, c;
+
+	expect('"');
+	while (pos < ntok && tok[pos] != '"') {
+		c = tok[pos++];
+		if (n == 15 || !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || is_digit(c)
+				|| c == '-' || c == '_' || c == '.'))
+			fail("a tag is 1 to 15 letters, digits, '-', '_' or '.'");
+		buf[n++] = (char)c;
+	}
+	buf[n] = '\0';
+	expect('"');
+	if (!n)
+		fail("a tag is 1 to 15 letters, digits, '-', '_' or '.'");
+}
+
+static void share_statement(void)
+{
+	char name[16], refs[64];
+	int n = 0;
+
+	tag(name);
+	refs[0] = '\0';
+	while (accept(',')) {
+		if (n == REGISTERS)
+			fail("SHARE of more than 10 values is not supported");
+		value(expression(), n);
+		sprintf(refs + strlen(refs), " \\eD%d", n++);
+	}
+	emit("\tEXT(S1, 'SHR %s%s')\n", name, refs);
+}
+
+static void fetch_statement(void)
+{
+	char name[16], refs[64];
+	NODE *targets[REGISTERS];
+	int n = 0, i, missing, done;
+
+	tag(name);
+	refs[0] = '\0';
+	while (accept(',')) {
+		if (n == REGISTERS)
+			fail("FETCH of more than 10 values is not supported");
+		targets[n] = target();
+		sprintf(refs + strlen(refs), " \\eD%d", n++);
+	}
+	missing = new_label();
+	done = new_label();
+	used_shrbad = 1;
+	use_scalar("ST");
+	emit("\tEXT(S0, 'SHR %s%s')\n\tBRU(_%d)\n\tBRO(_SHRBAD)\n", name, refs, missing);
+	for (i = 0; i < n; ++i)
+		store(targets[i], i, n);
+	emit("\tSET(R0, 0)\n\tBRI(_%d)\n", done);
+	place(missing);
+	emit("\tSET(R0, 64)\n");
+	place(done);
+	emit("\tSVD(R0, V_ST)\n");
 }
 
 /* Statements */
@@ -1341,6 +1425,14 @@ static void statement(int next_label)
 			t = peek();
 			/* fall through */
 		default:
+			if (extension("SHARE")) {
+				share_statement();
+				break;
+			}
+			if (extension("FETCH")) {
+				fetch_statement();
+				break;
+			}
 			if (!is_letter(t)) {
 				if (t >= 256 && t < K_TAB)
 					fail("%s is not supported", token_name(t));
@@ -1614,6 +1706,8 @@ int main(int argc, char **argv)
 		++errors;
 	}
 	emit("_END\n\tESC\n");
+	if (used_shrbad)
+		emit("_SHRBAD\n\tEXT(S9, 'ABORT ?FETCH MISMATCH ERROR')\n");
 	if (used_badsub)
 		emit("_BADSUB\n\tEXT(S9, 'ABORT ?BAD SUBSCRIPT ERROR')\n");
 	if (used_read) {

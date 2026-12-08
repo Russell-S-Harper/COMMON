@@ -14,7 +14,7 @@
 #                         with none, there is no data file
 #   ; #ExpectLog text     a log entry (S1 LOG), in order, after its
 #                         timestamp; with none, there must be no log
-#   ; #Job file.cmn       another program to run as a job after this one,
+#   ; #Job file.cmn       another program (.cmn or .bas) to run as a job after this one,
 #                         in order (a path relative to tests/, by
 #                         convention in tests/parts/)
 #   ; #Job @file          a job list given to cmn with -j (relative to
@@ -71,16 +71,28 @@ for src in "$@"; do
 			cbcs=$(grep -v '^;' "$list")
 			jobs="$jobs -j $list"
 			;;
+		*.bas)
+			# a BASIC job: translated to tests/....gen, then compiled
+			cbcs="tests/${job%.bas}.cbc"
+			jobs="$jobs $cbcs"
+			if ! job_messages=$($CMBASIC -o "tests/${job%.bas}.gen" "tests/$job" 2>&1); then
+				problem="translation of tests/$job failed:
+$job_messages"
+			fi
+			;;
 		*)
 			cbcs="tests/${job%.cmn}.cbc"
 			jobs="$jobs $cbcs"
 			;;
 		esac
 		for job_cbc in $cbcs; do
-			if ! job_messages=$($CMNC -o "$job_cbc" "${job_cbc%.cbc}.cmn" 2>&1); then
-				problem="compile of ${job_cbc%.cbc}.cmn failed:
+			job_src="${job_cbc%.cbc}.cmn"
+			[ -f "${job_cbc%.cbc}.gen" ] && job_src="${job_cbc%.cbc}.gen"
+			if ! job_messages=$($CMNC -o "$job_cbc" "$job_src" 2>&1); then
+				problem="compile of $job_src failed:
 $job_messages"
 			fi
+			rm -f "${job_cbc%.cbc}.gen"
 		done
 	done
 
