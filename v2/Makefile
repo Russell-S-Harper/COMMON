@@ -6,10 +6,13 @@ CFLAGS	= -std=c99 -pedantic -Wall -Wextra -Wdeclaration-after-statement -O2
 BIN	= bin
 SRC	= src
 
-all: $(BIN)/cmnc $(BIN)/cmn
+all: $(BIN)/cmnc $(BIN)/cmn $(BIN)/cmbasic
 
 $(BIN)/cmnc: $(SRC)/cmnc.c $(SRC)/system.c $(SRC)/vm.c $(SRC)/number.c $(SRC)/vm.h $(SRC)/system.h $(SRC)/number.h $(SRC)/opcodes.h $(SRC)/target.h | $(BIN)
 	$(CC) $(CFLAGS) -o $@ $(SRC)/cmnc.c $(SRC)/system.c $(SRC)/vm.c $(SRC)/number.c
+
+$(BIN)/cmbasic: $(SRC)/cmbasic.c $(SRC)/number.c $(SRC)/number.h $(SRC)/target.h | $(BIN)
+	$(CC) $(CFLAGS) -o $@ $(SRC)/cmbasic.c $(SRC)/number.c
 
 $(BIN)/cmn: $(SRC)/cmn.c $(SRC)/job.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c $(SRC)/job.h $(SRC)/vm.h $(SRC)/system.h $(SRC)/number.h $(SRC)/opcodes.h $(SRC)/target.h | $(BIN)
 	$(CC) $(CFLAGS) -o $@ $(SRC)/cmn.c $(SRC)/job.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c

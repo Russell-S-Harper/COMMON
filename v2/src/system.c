@@ -38,6 +38,9 @@
 		\e[,][width][.places]Dn  Rn in decimal: places 0-3 (default 3,
 			rounded half to even), ',' between thousands, right
 			aligned in width; an invalid value prints as '?'
+		\eBn	Rn as Commodore BASIC V2 prints a number: a space or
+			'-', no trailing zeros, no 0 before the point, 5E-03 for
+			values below .01, then a space
 		\e[width]Cn  the character with Unicode code point int(Rn),
 			in UTF-8, right aligned in width. Control characters
 			other than tab, newline and carriage return, surrogates,
@@ -691,6 +694,17 @@ static int print(CMN_VM *vm, const char *s, FILE *f, const DEVICE *d, int one_li
 			len = utf8(vm->r[ref.reg], buf, one_line);
 			/* one character, however many bytes */
 			if ((st = pad(1, ref.width)) != 0 || (st = put(buf, len)) != 0)
+				return st;
+			continue;
+		}
+		if (ref.letter == 'B') {
+			/* as Commodore BASIC prints a number */
+			if (ref.comma || ref.width || ref.places != CMN_NO_PLACES)
+				return CMN_E_BAD_FORMAT;
+			if (!vm)
+				continue;
+			cmn_format_basic(vm->r[ref.reg], buf);
+			if ((st = put(buf, strlen(buf))) != 0)
 				return st;
 			continue;
 		}
