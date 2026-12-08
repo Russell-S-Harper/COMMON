@@ -11,6 +11,11 @@ Each test's comments hold, in source order:
     ; #DevPause <seconds> wait before the next step
     ; #Then <file.cmn>    after this program, run that one (a path relative
                           to tests/x16/), in the same machine
+    ; #Job <file.cmn>     run that program as a further job alongside this
+                          one (a path relative to tests/x16/)
+    ; #JobList <file>     a list of .cmn files (relative to the list), one
+                          per line, run as further jobs through a list
+                          given to cmn with -J
 
 The emulator runs without a window or sound and is shut down when the
 test ends. X16EMU names the emulator directory, by default
@@ -27,6 +32,25 @@ def chained(path):
     return [os.path.join(base, m.group(1))
             for m in (re.search(r";\s*#Then (\S+)", line) for line in open(path, encoding="utf-8"))
             if m]
+
+
+def jobs(path):
+    base = os.path.dirname(path)
+    return [os.path.join(base, m.group(1))
+            for m in (re.search(r";\s*#Job (\S+)", line) for line in open(path, encoding="utf-8"))
+            if m]
+
+
+def job_list(path):
+    base = os.path.dirname(path)
+    for line in open(path, encoding="utf-8"):
+        m = re.search(r";\s*#JobList (\S+)", line)
+        if m:
+            lst = os.path.join(base, m.group(1))
+            return [os.path.join(os.path.dirname(lst), l.strip())
+                    for l in open(lst, encoding="utf-8")
+                    if l.strip() and not l.startswith(";")]
+    return []
 
 
 def directives(path):
@@ -59,12 +83,30 @@ def run(test):
         # a cc65 program must be loaded again before each run
         loader = ""
         for i, prog in enumerate(programs):
-            name = "T%d.CBC" % i
-            r = subprocess.run(["bin/cmnc", "-o", os.path.join(work, name), prog],
-                               capture_output=True, text=True)
-            if r.returncode:
-                return "compile failed: " + r.stderr.strip()
-            loader += 'LOAD "CMN.PRG"\nRUN:REM %s\n' % name
+            names = []
+            for k, part in enumerate([prog] + jobs(prog)):
+                name = "T%dJ%d.CBC" % (i, k)
+                r = subprocess.run(["bin/cmnc", "-o", os.path.join(work, name), part],
+                                   capture_output=True, text=True)
+                if r.returncode:
+                    return "compile failed: " + r.stderr.strip()
+                names.append(name)
+            listed = job_list(prog)
+            if listed:
+                compiled = {}
+                lines = []
+                for part in listed:
+                    if part not in compiled:
+                        compiled[part] = "T%dL%d.CBC" % (i, len(compiled))
+                        r = subprocess.run(["bin/cmnc", "-o", os.path.join(work, compiled[part]), part],
+                                           capture_output=True, text=True)
+                        if r.returncode:
+                            return "compile failed: " + r.stderr.strip()
+                    lines.append(compiled[part])
+                with open(os.path.join(work, "T%d.LST" % i), "w") as f:
+                    f.write("\n".join(lines) + "\n")
+                names.append("-J T%d.LST" % i)
+            loader += 'LOAD "CMN.PRG"\nRUN:REM %s\n' % " ".join(names)
             steps += directives(prog)
         shutil.copy("bin/CMN.PRG", os.path.join(work, "CMN.PRG"))
         with open(os.path.join(work, "run.bas"), "w") as f:

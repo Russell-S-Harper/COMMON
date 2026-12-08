@@ -1,4 +1,3 @@
-#include <stdlib.h>
 #include <string.h>
 #include "number.h"
 #include "vm.h"
@@ -15,47 +14,41 @@ static int32_t get32(const uint8_t *p)
 		| ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24));
 }
 
-int cmn_load(CMN_VM *vm, const uint8_t *image, uint32_t size)
+int cmn_load(CMN_VM *vm, uint8_t *block, uint32_t size, uint32_t room)
 {
 	uint16_t preset, reserved, i;
 	uint32_t cells, expected;
 	const uint8_t *p;
 
 	memset(vm, 0, sizeof(*vm));
-	if (size < CMN_HEADER || image[0] != CMN_MAGIC0 || image[1] != CMN_MAGIC1
-			|| image[2] != CMN_MAGIC2 || image[3] != CMN_VERSION)
+	if (size < CMN_HEADER || block[0] != CMN_MAGIC0 || block[1] != CMN_MAGIC1
+			|| block[2] != CMN_MAGIC2 || block[3] != CMN_VERSION)
 		return CMN_E_BAD_FILE;
 
-	vm->code_len = get16(image + 4);
-	vm->pc = get16(image + 6);
-	preset = get16(image + 8);
-	reserved = get16(image + 10);
-	vm->strings_len = get16(image + 12);
+	vm->code_len = get16(block + 4);
+	vm->pc = get16(block + 6);
+	preset = get16(block + 8);
+	reserved = get16(block + 10);
+	vm->strings_len = get16(block + 12);
 
 	cells = (uint32_t)preset + reserved;
 	expected = CMN_HEADER + (uint32_t)vm->code_len + 4 * (uint32_t)preset + vm->strings_len;
 	if (expected != size || cells > 0xFFFFUL || vm->pc >= vm->code_len
-			|| (vm->strings_len && image[size - 1] != '\0'))
+			|| (vm->strings_len && block[size - 1] != '\0'))
 		return CMN_E_BAD_FILE;
+	if (CMN_JOB_BYTES(size, cells) > room)
+		return CMN_E_TOO_LARGE;
 
-	vm->code = image + CMN_HEADER;
+	vm->code = block + CMN_HEADER;
 	p = vm->code + vm->code_len;
 	vm->data_len = (uint16_t)cells;
-	if (cells) {
-		vm->data = (int32_t *)calloc((size_t)cells, sizeof(int32_t));
-		if (!vm->data)
-			return CMN_E_NO_MEMORY;
-		for (i = 0; i < preset; ++i, p += 4)
-			vm->data[i] = get32(p);
-	}
+	vm->data = (int32_t *)(block + CMN_ALIGN4(size));
+	for (i = 0; i < preset; ++i, p += 4)
+		vm->data[i] = get32(p);
+	for (; i < vm->data_len; ++i)
+		vm->data[i] = 0;
 	vm->strings = (const char *)p;
 	return CMN_CONTINUE;
-}
-
-void cmn_unload(CMN_VM *vm)
-{
-	free(vm->data);
-	vm->data = 0;
 }
 
 static int fetch8(CMN_VM *vm, uint8_t *b)
@@ -320,7 +313,9 @@ static const char *const messages[] = {
 	"unknown device in string",
 	"device not available",
 	"bad tag in string",
-	"shared area full"
+	"shared area full",
+	"yield",
+	"program too large for a job"
 };
 
 const char *cmn_error(int status)

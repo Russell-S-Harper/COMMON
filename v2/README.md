@@ -17,17 +17,46 @@ A rewrite of v1 in portable C. Like v1, it is a small interpreted byte-code lang
     make testx16    # tests/x16/*.cmn on bin/CMN.PRG in the X16 emulator, over VIA2
     make clean
 
-    bin/cmnc [-l] [-o out.cbc] prog.cmn     # -l prints a listing
-    bin/cmn [-t] [-l log] [-d data] prog.cbc   # -t traces registers to stderr
+    bin/cmnc [-l] [-o out.cbc] prog.cmn     # -l prints a listing and the job size
+    bin/cmn [-t] [-l log] [-d data] [-j list] job ...   # -t traces registers to stderr
     tests/run.sh tests/demo.cmn             # run selected tests
 
 The cc65 targets use `CC65_HOME`, which defaults to `~/Workspace/tools/cc65` and must hold `bin/`, `include/`, `lib/` and `cfg/`. Override it with `make cx16 CC65_HOME=/opt/cc65`. Only the interpreter is built for 6502 targets: compile programs with `bin/cmnc` on the host and copy the `.cbc` files over, since byte code is portable. Build with `-DCMN_NO_CLOCK` for a target without a clock. Log timestamps are then `0000-00-00T00:00:00Z`.
 
-On the X16, run `RUN:REM PROG.CBC` after `LOAD "CMN.PRG"`. Load `CMN.PRG` again before each run: like any cc65 program, it can't be run a second time without loading it. Options may be typed in upper case (`-T`). The screen is switched to ISO mode, so it shows ASCII as is. Log timestamps come from the X16's clock, which has no time zone, so they are UTC only if that clock is set to UTC. In the emulator, `-rtc` sets it from the host's local time.
+On the X16, run `RUN:REM PROG.CBC` (or `RUN:REM -J JOBS.LST`, see [Jobs](#jobs)) after `LOAD "CMN.PRG"`. Load `CMN.PRG` again before each run: like any cc65 program, it can't be run a second time without loading it. Options may be typed in upper case (`-T`). The screen is switched to ISO mode, so it shows ASCII as is. Log timestamps come from the X16's clock, which has no time zone, so they are UTC only if that clock is set to UTC. In the emulator, `-rtc` sets it from the host's local time.
 
-`make testx16` needs the X16 emulator with VIA2 socket support (x16-emulator PR #376). `X16EMU` names its directory, by default `~/Workspace/tools/x16-emulator`. `tests/x16/run.py` compiles each test, starts the emulator with no window or sound, plays the host side of the VIA2 conversation, and shuts the emulator down. Its directives are `#DevExpect line` (a message the X16 sends), `#DevSend line` (a line sent back) and `#DevPause seconds`, taken in source order, and `#Then file.cmn`, which runs another program afterwards in the same machine, as `tests/x16/shr.cmn` does to check that `SHR` values carry over. Programs that only run after another one go in `tests/x16/parts/`.
+`make testx16` needs the X16 emulator with VIA2 socket support (x16-emulator PR #376). `X16EMU` names its directory, by default `~/Workspace/tools/x16-emulator`. `tests/x16/run.py` compiles each test, starts the emulator with no window or sound, plays the host side of the VIA2 conversation, and shuts the emulator down. Its directives are:
+- `#DevExpect line` (a message the X16 sends), `#DevSend line` (a line sent back) and `#DevPause seconds`, taken in source order
+- `#Then file.cmn`, which runs another program afterwards in the same machine, as `tests/x16/shr.cmn` does to check that `SHR` values carry over
+- `#Job file.cmn`, a further job run alongside, and `#JobList file`, a list of `.cmn` files run as jobs through a job list, as `tests/x16/many.cmn` does to fill all 63 banks
 
-`cmn` exits with status 0 after `ESC`, 1 for usage or file problems, 2 for a run-time error, and 3 after `S9 ABORT`. Errors and abort messages are reported on stderr with the program counter.
+Programs that are only part of another test go in `tests/x16/parts/`. Likewise for `tests/run.sh`, `#Job file.cmn` and `#Job @list` (a job list passed with `-j`; relative to `tests/`, by convention in `tests/parts/`) add jobs.
+
+`cmn` exits with status 0 if every job ended at `ESC`, 1 for usage or file problems (and then no job runs), 2 if a job had a run-time error, and otherwise 3 if a job stopped with `S9 ABORT`. Errors and abort messages are reported on stderr with the job's name and program counter.
+
+## Jobs
+
+`cmn` runs every program it's given as a job:
+
+    cmn MAIN.CBC STAGE1.CBC -j MORE.LST
+
+- **Memory:** each job has a block of 8192 bytes to itself. On the Commander X16 that's one bank of extended memory, so up to 63 jobs fit in a 512K machine, and main RAM is left to the interpreter. Elsewhere it's memory from `malloc`, with the same size and layout, so a program fits in a job on every target or on none.
+- **Job size:** the first 1536 bytes of a block hold the job's state (registers, stacks), leaving 6656 bytes for the program. A program needs its file size, rounded up to a multiple of 4, plus 4 bytes per data cell. `cmnc` rejects a program that needs more ("program too large for a job"), and `cmnc -l` shows the size, as in `job: 1234 of 6656 bytes`. A program too large for one job is split into several, which pass values on with `SHR`.
+- **Job lists:** `-j file` names a file listing jobs one per line, at most 39 characters each. It can appear anywhere among the jobs, more than once. Blank lines and lines starting with `;` are skipped. A BASIC line on the X16 holds 80 characters, so a list is how to run more than a few jobs there.
+- **Loading:** every job is loaded before any runs. A file that can't be read or loaded stops `cmn` with status 1.
+- **Turns:** the jobs take turns in the order given. A turn ends after 64 instructions (`CMN_SLICE`), or early at `EXT(S9, 'YIELD')`. Jobs are deterministic: the same programs and input give the same interleaving.
+- **Run-once and polling:** a job that runs once ends at `ESC`. A polling job loops, calling `YIELD` after each check, as in this wait for an earlier stage:
+
+```
+_1	EXT(S0, 'SHR STAGE1.DONE')      ; U until stage 1 has finished
+	BRU(_2)
+	...                              ; carry on with its results
+_2	EXT(S9, 'YIELD')
+	BRS(_1)
+```
+
+- **Ending:** a job ends at `ESC`, at `S9 ABORT` or at a run-time error. Its message is reported, and the other jobs carry on. `cmn` ends when every job has.
+- **What jobs share:** the console, the data and log files, devices and the shared area (`SHR`). Nothing else: no job can reach another's code, strings, data cells or registers. Two jobs reading the same device take lines from it in turn.
 
 ## Numbers
 
@@ -184,9 +213,12 @@ The operation comes first. Then come three `\eRn` references, with the destinati
 
 ```
 EXT(S9, 'ABORT balance is negative: \eD0')
+EXT(S9, 'YIELD')
 ```
 
-`ABORT` stops the program. The optional message after it follows the rules for S1. `cmn` prints `prog.cbc: abort at 000C: balance is negative: -5.000` to stderr and exits with status 3. The VM returns `CMN_ABORT` and leaves the message in `vm->message`. A host prints it with `cmn_print()` (`src/system.h`).
+`ABORT` stops the job. The optional message after it follows the rules for S1. `cmn` prints `prog.cbc: abort at 000C: balance is negative: -5.000` to stderr and exits with status 3, unless another job had a run-time error.
+
+`YIELD` ends the job's turn, so the other jobs run before it carries on with the next instruction. With one job, it does nothing. See [Jobs](#jobs). The VM returns `CMN_ABORT` and leaves the message in `vm->message`. A host prints it with `cmn_print()` (`src/system.h`).
 
 ### Devices
 
@@ -246,5 +278,6 @@ The loader checks that the sizes match the file and that the string pool ends wi
 * `src/cmnc.c`: the compiler
 * `src/vm.[ch]`: the interpreter core, with no I/O
 * `src/system.c`: the system functions, also linked into `cmnc` for checking strings
-* `src/cmn.c`: the hosted interpreter (file loading, tracing)
+* `src/job.[ch]`: a block of memory for each job, a bank of extended memory on the X16
+* `src/cmn.c`: the hosted interpreter (loading jobs, taking turns, tracing)
 * `tests/`: test programs, `run.sh`, and `number_check.c`, a host-only check against 64-bit arithmetic

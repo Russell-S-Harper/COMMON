@@ -92,10 +92,13 @@
 
 	S9	control:
 
-		ABORT [message]		stop the program with CMN_ABORT; the
+		ABORT [message]		stop the job with CMN_ABORT; the
 					message follows the rules for S1 and is
 					left in vm->message for the host to print
 					with cmn_print
+		YIELD			end the job's turn: return CMN_YIELD,
+					and the job carries on at the next
+					instruction in its next turn
 */
 
 #include <stdio.h>
@@ -712,11 +715,13 @@ int cmn_print(CMN_VM *vm, const char *s, FILE *f)
 /* The current time in UTC, ISO 8601, to the second; all zeroes if the
    time is not known, or if built with CMN_NO_CLOCK for targets without a
    clock */
+#ifndef CMN_NO_CLOCK
 static void two(char *p, int v)
 {
 	p[0] = (char)('0' + v / 10 % 10);
 	p[1] = (char)('0' + v % 10);
 }
+#endif
 
 static void timestamp(char *buf)
 {
@@ -941,6 +946,8 @@ static int control(CMN_VM *vm, const char *s)
 {
 	int st;
 
+	if (!strcmp(s, "YIELD"))
+		return vm ? CMN_YIELD : CMN_CONTINUE;
 	if (!(s = command(s, "ABORT")))
 		return CMN_E_BAD_OPERATION;
 	/* the message follows the rules for S1 output */

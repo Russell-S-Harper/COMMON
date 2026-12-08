@@ -1,0 +1,8 @@
+; A job for tests/err_job.cmn
+
+RCD(T)
+	SET(R0, 1)
+	SET(R1, 0)
+	DIV(R0, R0, R1)
+	ESC
+END(T)

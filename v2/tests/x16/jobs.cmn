@@ -1,0 +1,24 @@
+; Two jobs on the Commander X16, each in its own bank of extended memory.
+; Each keeps its own data cells; the second job's result reaches this one
+; through SHR, and the console works while a job's bank is selected.
+
+; #Job parts/job_worker.cmn
+
+RCD(T)
+	EXT(S1, 'DEV VIA2 main start')			; #DevExpect main start
+	SET(R0, 222)
+	SVD(R0, CELL)
+
+_1	EXT(S0, 'SHR WORKER.DONE')
+	BRU(_2)
+	EXT(S0, 'SHR WORKER \eD1')
+	LDD(R2, CELL)
+	EXT(S1, 'DEV VIA2 main got \eD1, cell \eD2')	; #DevExpect worker cell 111.000
+	ESC						; #DevExpect main got 42.000, cell 222.000
+_2	EXT(S9, 'YIELD')
+	BRS(_1)
+END(T)
+
+RDT(D)
+CELL	RES(1)
+END(D)

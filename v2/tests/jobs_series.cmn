@@ -1,0 +1,14 @@
+; A program split in two: the first stage leaves its result and a marker
+; with SHR, and the next stage waits for the marker, yielding meanwhile
+
+; #Job parts/stage1.cmn
+
+RCD(T)
+_1	EXT(S0, 'SHR STAGE1.DONE')
+	BRU(_2)
+	EXT(S0, 'SHR RESULT \eD0')
+	EXT(S1, 'CON stage 2 got \eD0\n')		; #Expect stage 1 wrote 42.000
+	ESC						; #Expect stage 2 got 42.000
+_2	EXT(S9, 'YIELD')
+	BRS(_1)
+END(T)

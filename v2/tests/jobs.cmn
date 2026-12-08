@@ -1,0 +1,13 @@
+; Jobs take turns; S9 YIELD ends a turn early
+
+; #Job parts/turns.cmn
+
+RCD(T)
+	SET(R0, 3)
+_1	EXT(S1, 'CON main \eD0\n')			; #Expect main 3.000
+	EXT(S9, 'YIELD')				; #Expect part 3.000
+	DCR(R0)						; #Expect main 2.000
+	TST(R0)
+	BRP(_1)						; #Expect part 2.000
+	ESC						; #Expect main 1.000
+END(T)							; #Expect part 1.000

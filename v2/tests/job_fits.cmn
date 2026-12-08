@@ -1,0 +1,18 @@
+; A program fits in a job if its file, rounded up to a multiple of 4, and
+; 4 bytes per data cell come to at most 6656 bytes. This one's file is 45
+; bytes: a 16 byte header, 15 bytes of code and a 14 byte string, so 1652
+; cells fill the job exactly (cerr_job_size has one more)
+
+EQU(N, 1652)
+
+RCD(T)
+	SET(R0, 7)
+	SVD(R0, BUF + N - 1)
+	LDD(R1, BUF + N - 1)
+	EXT(S1, 'CON last \eD1\n')			; #Expect last 7.000
+	ESC
+END(T)
+
+RDT(D)
+BUF	RES(N)
+END(D)

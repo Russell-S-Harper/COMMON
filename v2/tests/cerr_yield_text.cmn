@@ -1,0 +1,4 @@
+RCD(T)
+	EXT(S9, 'YIELD now')	; #CompileError unknown operation in string for S9
+	ESC
+END(T)

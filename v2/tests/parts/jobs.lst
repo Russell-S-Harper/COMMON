@@ -1,0 +1,6 @@
+; jobs for tests/jobs_list.cmn, run with @: one per line
+
+tests/parts/hello.cbc
+; a comment
+   
+tests/parts/turns.cbc
