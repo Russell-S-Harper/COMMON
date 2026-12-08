@@ -1,0 +1,4 @@
+RCD(T)
+	EXT(S1, 'SHR TAG \eC0')	; #CompileError bad format in string for S1
+	ESC
+END(T)

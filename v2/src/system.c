@@ -26,6 +26,9 @@
 					(common.dat, or set by the host)
 		DEV name \eDn ...	from a device, without waiting: U is
 					set until a whole line has arrived
+		SHR tag [\eDn ...]	from the shared area: the numbers left
+					under the tag, in order; U if the tag is
+					not there, O if it holds another count
 
 		A line ends with LF, CR or CR LF; a device line ends with a 0
 		byte.
@@ -50,6 +53,11 @@
 					U+FFFD for them, so an entry is one line.
 		DEV name text		one message to a device: the text and a
 					0 byte
+		SHR tag [\eDn ...]	leave the registers' values in the shared
+					area under the tag, replacing what was
+					there; a run-time error if they don't fit.
+					Tags are 1-15 letters, digits, '-', '_'
+					and '.', case sensitive.
 
 	Devices: VIA2, the Commander X16's VIA2 expansion at $9F10 (as the
 	x16emu -via2 socket provides). On other targets a device is
@@ -272,7 +280,7 @@ static int references(const char *s, int prompt, uint8_t *regs, int *n, size_t *
 		if ((st = plain(&s, 'D', &regs[(*n)++])) != 0)
 			return st;
 	}
-	return *n ? CMN_CONTINUE : CMN_E_BAD_FORMAT;
+	return CMN_CONTINUE;
 }
 
 /* Set the registers from the numbers on a line, or set O */
@@ -351,8 +359,12 @@ static int read_file(CMN_VM *vm, const char *s, int data)
 	size_t len;
 	FILE *in = stdin;
 
-	if ((st = references(s, !data, regs, &n, &len)) != 0 || !vm)
+	if ((st = references(s, !data, regs, &n, &len)) != 0)
 		return st;
+	if (!n)
+		return CMN_E_BAD_FORMAT;
+	if (!vm)
+		return CMN_CONTINUE;
 
 	if (data) {
 		if (!data_file && !(data_file = fopen(data_name, CMN_READ)))
@@ -382,8 +394,12 @@ static int read_device(CMN_VM *vm, const char *s)
 	int d, n, st, c, over;
 	size_t len;
 
-	if ((st = device(s, &d, &s)) != 0 || (st = references(s, 0, regs, &n, &len)) != 0 || !vm)
+	if ((st = device(s, &d, &s)) != 0 || (st = references(s, 0, regs, &n, &len)) != 0)
 		return st;
+	if (!n)
+		return CMN_E_BAD_FORMAT;
+	if (!vm)
+		return CMN_CONTINUE;
 	if (!devices[d].get)
 		return CMN_E_NO_DEVICE;
 
@@ -410,6 +426,152 @@ static int read_device(CMN_VM *vm, const char *s)
 	return parse_line(vm, device_line[d], regs, n);
 }
 
+/*
+	The shared area, where S1 SHR leaves numbers under a tag for S0 SHR
+	to read, in this program or a later one. On the Commander X16 it is
+	golden RAM, $0400-$07FF, which keeps its contents from one run of the
+	interpreter to the next; elsewhere it lasts for one run.
+
+	Layout: "SHR" and a version byte, then entries, then a 0 byte. An
+	entry is the tag's length, the tag, the count of numbers, and the
+	numbers, 4 bytes each, least significant first. A tag is written
+	again by removing its entry and adding the new one at the end. If
+	the area does not hold a valid layout, as at power on, it is
+	cleared on first use.
+*/
+#define SHARE_SIZE	1024
+#define SHARE_HEAD	4
+#define TAG_MAX		15
+
+#ifdef __CX16__
+#define share		((uint8_t *)0x0400)
+#else
+static uint8_t share[SHARE_SIZE];
+#endif
+
+/* The offset of the end marker, after making the layout valid */
+static uint16_t share_end(void)
+{
+	uint16_t p = SHARE_HEAD;
+
+	if (share[0] == 'S' && share[1] == 'H' && share[2] == 'R' && share[3] == 1) {
+		while (p < SHARE_SIZE && share[p]) {
+			if (share[p] > TAG_MAX)
+				break;
+			p += 1 + share[p];
+			if (p >= SHARE_SIZE || share[p] > CMN_REGISTERS)
+				break;
+			p += 1 + 4 * share[p];
+		}
+		if (p < SHARE_SIZE && !share[p])
+			return p;
+	}
+	share[0] = 'S';
+	share[1] = 'H';
+	share[2] = 'R';
+	share[3] = 1;
+	share[SHARE_HEAD] = 0;
+	return SHARE_HEAD;
+}
+
+/* The offset of the entry for the tag, or 0 */
+static uint16_t share_find(const char *tag, uint8_t len, uint16_t end)
+{
+	uint16_t p = SHARE_HEAD;
+
+	while (p < end) {
+		if (share[p] == len && !memcmp(share + p + 1, tag, len))
+			return p;
+		p += 1 + share[p];
+		p += 1 + 4 * share[p];
+	}
+	return 0;
+}
+
+/* Parse "TAG" and the space after it: letters, digits, '-', '_' and '.' */
+static int share_tag(const char *s, uint8_t *len, const char **rest)
+{
+	const char *tag = s;
+
+	while ((*s >= 'A' && *s <= 'Z') || (*s >= 'a' && *s <= 'z') || (*s >= '0' && *s <= '9')
+			|| *s == '-' || *s == '_' || *s == '.')
+		++s;
+	if (s == tag || s - tag > TAG_MAX || (*s && *s != ' '))
+		return CMN_E_BAD_TAG;
+	*len = (uint8_t)(s - tag);
+	*rest = *s ? s + 1 : s;
+	return CMN_CONTINUE;
+}
+
+/* S0 SHR: U if the tag is not there, O if it holds another count */
+static int share_read(CMN_VM *vm, const char *s)
+{
+	uint8_t regs[CMN_REGISTERS], len;
+	const char *rest;
+	uint16_t end, p;
+	uint32_t v;
+	int n, i, j, st;
+	size_t plen;
+
+	if ((st = share_tag(s, &len, &rest)) != 0 || (st = references(rest, 0, regs, &n, &plen)) != 0
+			|| !vm)
+		return st;
+	clear_flags(vm);
+	end = share_end();
+	if (!(p = share_find(s, len, end))) {
+		vm->f |= F_U;
+		return CMN_CONTINUE;
+	}
+	p += 1 + len;
+	if (share[p++] != n) {
+		vm->f |= F_O;
+		return CMN_CONTINUE;
+	}
+	for (i = 0; i < n; ++i, p += 4) {
+		v = 0;
+		for (j = 3; j >= 0; --j)
+			v = v << 8 | share[p + j];
+		vm->r[regs[i]] = (int32_t)v;
+	}
+	return CMN_CONTINUE;
+}
+
+/* S1 SHR: replace the tag's entry; a run-time error if it does not fit */
+static int share_write(CMN_VM *vm, const char *s)
+{
+	uint8_t regs[CMN_REGISTERS], len;
+	const char *rest;
+	uint16_t end, p, old = 0, size;
+	uint32_t v;
+	int n, i, j, st;
+	size_t plen;
+
+	if ((st = share_tag(s, &len, &rest)) != 0 || (st = references(rest, 0, regs, &n, &plen)) != 0
+			|| !vm)
+		return st;
+	end = share_end();
+	size = (uint16_t)(2 + len + 4 * n);
+	if ((p = share_find(s, len, end)) != 0)
+		old = (uint16_t)(2 + len + 4 * share[p + 1 + len]);
+	if ((uint32_t)end - old + size >= SHARE_SIZE)
+		return CMN_E_SHARE_FULL;
+	if (old) {
+		memmove(share + p, share + p + old, (size_t)(end + 1 - (p + old)));
+		end -= old;
+	}
+	share[end++] = len;
+	memcpy(share + end, s, len);
+	end += len;
+	share[end++] = (uint8_t)n;
+	for (i = 0; i < n; ++i) {
+		v = (uint32_t)vm->r[regs[i]];
+		for (j = 0; j < 4; ++j, v >>= 8)
+			share[end++] = (uint8_t)(v & 0xFF);
+	}
+	share[end] = 0;
+	return CMN_CONTINUE;
+}
+
 static int input(CMN_VM *vm, const char *s)
 {
 	const char *p;
@@ -420,6 +582,8 @@ static int input(CMN_VM *vm, const char *s)
 		return read_file(vm, p, 1);
 	if ((p = command(s, "DEV")) != 0)
 		return read_device(vm, p);
+	if ((p = command(s, "SHR")) != 0)
+		return share_read(vm, p);
 	return CMN_E_BAD_OPERATION;
 }
 
@@ -599,6 +763,8 @@ static int output(CMN_VM *vm, const char *s)
 			return st;
 		return devices[d].put(0);
 	}
+	if ((p = command(s, "SHR")) != 0)
+		return share_write(vm, p);
 	if (!(p = command(s, "LOG")))
 		return CMN_E_BAD_OPERATION;
 	/* check first, so a bad entry writes nothing */

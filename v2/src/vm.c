@@ -318,7 +318,9 @@ static const char *const messages[] = {
 	"cannot open data file",
 	"cannot open log file",
 	"unknown device in string",
-	"device not available"
+	"device not available",
+	"bad tag in string",
+	"shared area full"
 };
 
 const char *cmn_error(int status)

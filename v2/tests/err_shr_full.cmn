@@ -1,0 +1,45 @@
+; S1 SHR: the shared area holds 1024 bytes: a 4 byte header, entries of
+; 2 bytes, the tag and 4 bytes per number, and a 0 byte at the end
+
+RCD(T)
+
+	; 23 entries of 1 + 1 + 1 + 40 bytes end at 4 + 23 * 43 = 993
+	EXT(S1, 'SHR A \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR B \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR C \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR D \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR E \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR F \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR G \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR H \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR I \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR J \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR K \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR L \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR M \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR N \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR O \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR P \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR Q \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR R \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR S \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR T \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR U \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR V \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'SHR W \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S1, 'CON 23 entries\n')		; #Expect 23 entries
+	; 3 + 24 bytes end at 1020, then 3 more at 1023, the last byte
+	EXT(S1, 'SHR X \eD0 \eD1 \eD2 \eD3 \eD4 \eD5')
+	EXT(S1, 'SHR Y')
+	EXT(S1, 'CON full to the last byte\n')	; #Expect full to the last byte
+	; replacing an entry with one of the same size still fits
+	SET(R0, 5)
+	EXT(S1, 'SHR A \eD0 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD9')
+	EXT(S0, 'SHR A \eD9 \eD1 \eD2 \eD3 \eD4 \eD5 \eD6 \eD7 \eD8 \eD0')
+	EXT(S1, 'CON A starts with \eD9\n')	; #Expect A starts with 5.000
+	; three more bytes do not
+	EXT(S1, 'SHR Z')				; #ExpectError shared area full
+	EXT(S1, 'CON not reached\n')
+	ESC
+
+END(T)

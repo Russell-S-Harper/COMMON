@@ -1,0 +1,72 @@
+; S0/S1 SHR: numbers left under a tag
+
+RCD(T)
+
+	; a tag that is not there sets U and leaves the registers alone
+	SET(R7, 99)
+	EXT(S0, 'SHR POWER-STATUS \eD7')
+	BRU(_1)
+	EXT(S1, 'CON no U\n')
+_1	EXT(S1, 'CON absent, R7 \eD7\n')		; #Expect absent, R7 99.000
+
+	; values are read back in order, into any registers
+	SET(R0, 12.5)
+	SET(R3, -7.25)
+	EXT(S1, 'SHR POWER-STATUS \eD0 \eD3')
+	EXT(S0, 'SHR POWER-STATUS \eD7 \eD8')
+	BRU(_9)
+	BRO(_9)
+	EXT(S1, 'CON read \eD7 \eD8\n')		; #Expect read 12.500 -7.250
+
+	; writing again replaces the entry, here with three numbers
+	SET(R0, 1)
+	SET(R1, 2)
+	SET(R2, 3)
+	EXT(S1, 'SHR POWER-STATUS \eD0 \eD1 \eD2')
+	EXT(S0, 'SHR POWER-STATUS \eD7 \eD8')
+	BRO(_2)
+	EXT(S1, 'CON no O\n')
+_2	EXT(S1, 'CON count differs, R7 \eD7\n')	; #Expect count differs, R7 12.500
+	EXT(S0, 'SHR POWER-STATUS \eD7 \eD8 \eD9')
+	BRO(_9)
+	EXT(S1, 'CON now \eD7 \eD8 \eD9\n')		; #Expect now 1.000 2.000 3.000
+
+	; other tags are kept when one is replaced
+	SET(R0, 10)
+	EXT(S1, 'SHR A \eD0')
+	SET(R0, 20)
+	EXT(S1, 'SHR B \eD0')
+	SET(R0, 30)
+	EXT(S1, 'SHR A \eD0')
+	EXT(S0, 'SHR A \eD5')
+	EXT(S0, 'SHR B \eD6')
+	EXT(S1, 'CON A \eD5 B \eD6\n')		; #Expect A 30.000 B 20.000
+	EXT(S0, 'SHR POWER-STATUS \eD7 \eD8 \eD9')
+	EXT(S1, 'CON still \eD7 \eD8 \eD9\n')	; #Expect still 1.000 2.000 3.000
+
+	; a tag with no numbers is a marker: reading it tests that it is there
+	EXT(S1, 'SHR stage_1.done')
+	EXT(S0, 'SHR stage_1.done')
+	BRU(_9)
+	EXT(S0, 'SHR stage_2.done')
+	BRU(_3)
+	BRS(_9)
+_3	EXT(S1, 'CON markers ok\n')			; #Expect markers ok
+
+	; a tag may have 15 characters
+	SET(R0, 15)
+	EXT(S1, 'SHR ABCDEFGHIJKLMNO \eD0')
+	EXT(S0, 'SHR ABCDEFGHIJKLMNO \eD5')
+	EXT(S1, 'CON long tag \eD5\n')		; #Expect long tag 15.000
+
+	; tags are case sensitive
+	EXT(S0, 'SHR a \eD5')
+	BRU(_4)
+	BRS(_9)
+_4	EXT(S1, 'CON case ok\n')			; #Expect case ok
+	ESC
+
+_9	EXT(S1, 'CON wrong flags\n')
+	ESC
+
+END(T)
