@@ -23,7 +23,7 @@ The BASIC is translated to COMMON byte code, a small interpreted instruction set
     PRIMES: DONE, FOUND 46 PRIMES UP TO 199
     WATCH: PRIMES IS DONE, IT FOUND 46
 
-It takes about a minute on an X16 at 8 MHz.
+It takes about 10 seconds on an X16 at 8 MHz. For a longer show, raise the limit on line 60 of `primes.bas`: primes up to 500 take about 30 seconds.
 
 ## Running it on an X16
 

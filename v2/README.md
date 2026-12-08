@@ -14,7 +14,7 @@ A rewrite of v1 in portable C. Like v1, it is a small interpreted byte-code lang
     make test       # number library check, then every tests/*.cmn and tests/*.bas
     make portable   # fail if any source uses 64-bit or floating point types
     make cx16       # bin/CMN.PRG, the interpreter for the Commander X16 (cc65)
-    make test6502   # the test suite on a 6502 build of cmn, run in cc65's sim65
+    make test6502   # number.c checked on the 6502, then the test suite on a 6502 build of cmn, in cc65's sim65
     make testx16    # tests/x16/*.cmn on bin/CMN.PRG in the X16 emulator, over VIA2
     make clean
 
@@ -319,4 +319,4 @@ The loader checks that the sizes match the file and that the string pool ends wi
 * `src/system.c`: the system functions, also linked into `cmnc` for checking strings
 * `src/job.[ch]`: a block of memory for each job, a bank of extended memory on the X16
 * `src/cmn.c`: the hosted interpreter (loading jobs, taking turns, tracing)
-* `tests/`: test programs, `run.sh`, and `number_check.c`, a host-only check against 64-bit arithmetic
+* `tests/`: test programs, `run.sh`, `number_check.c`, a host-only check against 64-bit arithmetic, and `number6502.c`, which checks `number.c` as compiled by cc65 against cases `number_check -w` writes

@@ -62,6 +62,7 @@ struct CMN_VM {
 	uint16_t cs[CMN_CALLS];
 	uint16_t csi;
 	uint16_t pc;
+	uint16_t at;		/* where the latest instruction started */
 	uint8_t f;
 
 	CMN_FUNCTION fn[CMN_FUNCTIONS];
@@ -73,7 +74,10 @@ struct CMN_VM {
    placed in the block after the image (see CMN_JOB_BYTES). */
 int cmn_load(CMN_VM *vm, uint8_t *block, uint32_t size, uint32_t room);
 
-/* Execute one instruction, or run until halt or error */
+/* Execute up to n instructions, stopping early at halt, yield or error;
+   one instruction; or run until halt or error. Each returns the status
+   of the latest instruction, which started at vm->at. */
+int cmn_slice(CMN_VM *vm, uint16_t n);
 int cmn_step(CMN_VM *vm);
 int cmn_run(CMN_VM *vm);
 
