@@ -1,0 +1,4 @@
+RCD(T)
+	EXT(S1, 'SHR  \eD0')	; #CompileError bad tag in string for S1
+	ESC
+END(T)

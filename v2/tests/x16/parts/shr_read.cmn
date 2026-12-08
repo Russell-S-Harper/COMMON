@@ -1,0 +1,15 @@
+; Run after tests/x16/shr.cmn in the same machine
+
+RCD(T)
+
+	EXT(S0, 'SHR WRITER.DONE')
+	BRU(_9)
+	EXT(S0, 'SHR CARRY \eD5 \eD6')
+	BRU(_9)
+	BRO(_9)
+	EXT(S1, 'DEV VIA2 carried \e,.2D5 \eD6')	; #DevExpect carried 1,234.50 -0.001
+	ESC
+_9	EXT(S1, 'DEV VIA2 not carried')
+	ESC
+
+END(T)

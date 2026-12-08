@@ -1,0 +1,5 @@
+; at most 15 characters
+RCD(T)
+	EXT(S0, 'SHR ABCDEFGHIJKLMNOP \eD0')	; #CompileError bad tag in string for S0
+	ESC
+END(T)

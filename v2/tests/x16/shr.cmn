@@ -1,0 +1,19 @@
+; S1 SHR on the Commander X16 leaves numbers in golden RAM, where the
+; next program run by the interpreter reads them.
+
+; #Then parts/shr_read.cmn
+
+RCD(T)
+
+	EXT(S0, 'SHR CARRY \eD0')
+	BRU(_1)
+	EXT(S1, 'DEV VIA2 left over')
+	ESC
+_1	EXT(S1, 'DEV VIA2 first run')		; #DevExpect first run
+	SET(R0, 1234.5)
+	SET(R1, -0.001)
+	EXT(S1, 'SHR CARRY \eD0 \eD1')
+	EXT(S1, 'SHR WRITER.DONE')
+	ESC
+
+END(T)

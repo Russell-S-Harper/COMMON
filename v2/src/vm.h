@@ -38,6 +38,8 @@
 #define CMN_E_LOG_FILE		20
 #define CMN_E_BAD_DEVICE	21
 #define CMN_E_NO_DEVICE		22
+#define CMN_E_BAD_TAG		23
+#define CMN_E_SHARE_FULL	24
 
 typedef struct CMN_VM CMN_VM;
 

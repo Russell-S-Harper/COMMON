@@ -9,6 +9,8 @@ Each test's comments hold, in source order:
     ; #DevExpect <line>   a message the X16 must send with S1 DEV VIA2
     ; #DevSend <line>     a line to send back, read with S0 DEV VIA2
     ; #DevPause <seconds> wait before the next step
+    ; #Then <file.cmn>    after this program, run that one (a path relative
+                          to tests/x16/), in the same machine
 
 The emulator runs without a window or sound and is shut down when the
 test ends. X16EMU names the emulator directory, by default
@@ -18,6 +20,13 @@ import glob, os, re, shutil, socket, subprocess, sys, tempfile, time
 
 EMU = os.path.expanduser(os.environ.get("X16EMU", "~/Workspace/tools/x16-emulator"))
 TIMEOUT = 30
+
+
+def chained(path):
+    base = os.path.dirname(path)
+    return [os.path.join(base, m.group(1))
+            for m in (re.search(r";\s*#Then (\S+)", line) for line in open(path, encoding="utf-8"))
+            if m]
 
 
 def directives(path):
@@ -45,13 +54,21 @@ def run(test):
     sock_path = os.path.join(work, "via2.sock")
     emu = None
     try:
-        r = subprocess.run(["bin/cmnc", "-o", os.path.join(work, "TEST.CBC"), test],
-                           capture_output=True, text=True)
-        if r.returncode:
-            return "compile failed: " + r.stderr.strip()
+        programs = [test] + chained(test)
+        steps = []
+        # a cc65 program must be loaded again before each run
+        loader = ""
+        for i, prog in enumerate(programs):
+            name = "T%d.CBC" % i
+            r = subprocess.run(["bin/cmnc", "-o", os.path.join(work, name), prog],
+                               capture_output=True, text=True)
+            if r.returncode:
+                return "compile failed: " + r.stderr.strip()
+            loader += 'LOAD "CMN.PRG"\nRUN:REM %s\n' % name
+            steps += directives(prog)
         shutil.copy("bin/CMN.PRG", os.path.join(work, "CMN.PRG"))
         with open(os.path.join(work, "run.bas"), "w") as f:
-            f.write('LOAD "CMN.PRG"\nRUN:REM TEST.CBC\n')
+            f.write(loader)
 
         server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         server.bind(sock_path)
@@ -61,11 +78,11 @@ def run(test):
         emu = subprocess.Popen(
             [os.path.join(EMU, "x16emu"), "-rom", os.path.join(EMU, "rom.bin"),
              "-warp", "-echo", "iso", "-via2", "-via2-socket", sock_path,
-             "-bas", "run.bas", "-run"],
+             "-bas", "run.bas"],
             cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         conn, _ = server.accept()
         conn.settimeout(TIMEOUT)
-        for kind, text in directives(test):
+        for kind, text in steps:
             if kind == "DevPause":
                 time.sleep(float(text))
             elif kind == "DevSend":

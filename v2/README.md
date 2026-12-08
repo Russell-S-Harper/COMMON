@@ -23,9 +23,9 @@ A rewrite of v1 in portable C. Like v1, it is a small interpreted byte-code lang
 
 The cc65 targets use `CC65_HOME`, which defaults to `~/Workspace/tools/cc65` and must hold `bin/`, `include/`, `lib/` and `cfg/`. Override it with `make cx16 CC65_HOME=/opt/cc65`. Only the interpreter is built for 6502 targets: compile programs with `bin/cmnc` on the host and copy the `.cbc` files over, since byte code is portable. Build with `-DCMN_NO_CLOCK` for a target without a clock. Log timestamps are then `0000-00-00T00:00:00Z`.
 
-On the X16, run `RUN:REM PROG.CBC` after `LOAD "CMN.PRG"`. Options may be typed in upper case (`-T`). The screen is switched to ISO mode, so it shows ASCII as is. Log timestamps come from the X16's clock, which has no time zone, so they are UTC only if that clock is set to UTC. In the emulator, `-rtc` sets it from the host's local time.
+On the X16, run `RUN:REM PROG.CBC` after `LOAD "CMN.PRG"`. Load `CMN.PRG` again before each run: like any cc65 program, it can't be run a second time without loading it. Options may be typed in upper case (`-T`). The screen is switched to ISO mode, so it shows ASCII as is. Log timestamps come from the X16's clock, which has no time zone, so they are UTC only if that clock is set to UTC. In the emulator, `-rtc` sets it from the host's local time.
 
-`make testx16` needs the X16 emulator with VIA2 socket support (x16-emulator PR #376). `X16EMU` names its directory, by default `~/Workspace/tools/x16-emulator`. `tests/x16/run.py` compiles each test, starts the emulator with no window or sound, plays the host side of the VIA2 conversation, and shuts the emulator down. Its directives are `#DevExpect line` (a message the X16 sends), `#DevSend line` (a line sent back) and `#DevPause seconds`, taken in source order.
+`make testx16` needs the X16 emulator with VIA2 socket support (x16-emulator PR #376). `X16EMU` names its directory, by default `~/Workspace/tools/x16-emulator`. `tests/x16/run.py` compiles each test, starts the emulator with no window or sound, plays the host side of the VIA2 conversation, and shuts the emulator down. Its directives are `#DevExpect line` (a message the X16 sends), `#DevSend line` (a line sent back) and `#DevPause seconds`, taken in source order, and `#Then file.cmn`, which runs another program afterwards in the same machine, as `tests/x16/shr.cmn` does to check that `SHR` values carry over. Programs that only run after another one go in `tests/x16/parts/`.
 
 `cmn` exits with status 0 after `ESC`, 1 for usage or file problems, 2 for a run-time error, and 3 after `S9 ABORT`. Errors and abort messages are reported on stderr with the program counter.
 
@@ -111,6 +111,7 @@ EXT(S0, 'DAT \eD0 \eD1')                     ; from the data file
 | `CON [prompt] \eDn ...` | The console. Text before the first reference is a prompt. |
 | `DAT \eDn ...` | The data file, `common.dat` unless `cmn -d` sets another. It is opened on first use, and can't have a prompt. |
 | `DEV name \eDn ...` | A device, without waiting. Bytes are collected across calls until a 0 byte ends the line, and U is set until then. |
+| `SHR tag [\eDn ...]` | The shared area: the numbers left under the tag, in order. U is set if the tag isn't there, and O if it holds a different count. See [Sharing](#sharing). |
 
 - After the prompt, if any, only plain `\eDn` references and spaces are allowed.
 - One line is read per call. A line ends with LF, CR or CR LF. The numbers on it can be separated by spaces, tabs or commas, and use the same forms as source literals.
@@ -130,6 +131,7 @@ EXT(S1, 'LOG total \e,.2D0')             ; 2026-12-07T21:15:04Z total 1,265.00
 |---|---|
 | `CON text` | The console |
 | `DEV name text` | One message to a device: the text, then a 0 byte |
+| `SHR tag [\eDn ...]` | Leave the registers' values in the shared area under the tag. See [Sharing](#sharing). |
 | `LOG text` | One entry in the log file, `common.log` unless `cmn -l` sets another. Each entry is a UTC timestamp (ISO 8601, to the second), a space, the text and a newline. The file is opened on first use and appended to, and each entry is flushed. |
 
 A log entry is always a single line. The compiler rejects `\n` and `\r` in `LOG` text, and `\eC` prints U+FFFD for them. A log file that can't be opened is a run-time error.
@@ -198,6 +200,23 @@ EXT(S0, 'DEV VIA2 \eD0 \eD1')          ; U until a line has arrived
 | `VIA2` | Commander X16 | Written to and read from `$9F10`, the VIA2 expansion. In x16emu, `-via2 -via2-socket path` connects it to a UNIX socket on the host. Reading `$FF` means no data yet, so `$FF` is never part of a message. Text is UTF-8, which never holds `$FF`. |
 
 The compiler checks the device name. On a target without the device, such as the hosted `cmn`, using it is a run-time error ("device not available"). Since `\eC` prints U+FFFD in place of a 0 character, a program can't end a message early.
+
+### Sharing
+
+```
+EXT(S1, 'SHR POWER-STATUS \eD0 \eD3')   ; leave R0 and R3 under POWER-STATUS
+EXT(S0, 'SHR POWER-STATUS \eD7 \eD8')   ; read them, in order, into R7 and R8
+EXT(S1, 'SHR STAGE-1.DONE')              ; a tag with no numbers is a marker
+EXT(S0, 'SHR STAGE-1.DONE')              ; U if it isn't there
+```
+
+`SHR` passes numbers from one program to another. A program too large for one job can be split into several, each leaving what the next one needs.
+
+- **Tags:** 1–15 letters, digits, `-`, `_` and `.`. They are case sensitive, and checked at compile time.
+- **Writing** replaces any entry with the same tag. Its values are the registers listed, at most 10, in order. Flags are unchanged.
+- **Reading** sets the listed registers in order from the stored values, which needn't be the same registers that were written. O and U are cleared on success. If the tag isn't there, U is set. If it holds a different number of values, O is set. On failure, no register changes.
+- **The shared area** holds 1024 bytes: a 4-byte header, then 2 bytes plus the tag plus 4 bytes per value for each entry, then a 0 byte. A write that doesn't fit is a run-time error ("shared area full"), and the old entry is left as it was.
+- **Where it is:** on the Commander X16, golden RAM (`$0400`–`$07FF`), which keeps its contents from one run of `CMN.PRG` to the next. Its layout is checked on first use and cleared if it isn't valid, as at power on. On other targets, the shared area lasts for one run.
 
 ### Slots
 
