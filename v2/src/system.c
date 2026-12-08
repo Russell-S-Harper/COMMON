@@ -24,6 +24,11 @@
 					\eDn references separated by spaces
 		DAT \eDn ...		from the data file, opened on first use
 					(common.dat, or set by the host)
+		DEV name \eDn ...	from a device, without waiting: U is
+					set until a whole line has arrived
+
+		A line ends with LF, CR or CR LF; a device line ends with a 0
+		byte.
 
 	S1	output: the text, replacing register references:
 
@@ -43,6 +48,13 @@
 					text, and a newline. The text must not hold
 					a newline or carriage return, and \eC gives
 					U+FFFD for them, so an entry is one line.
+		DEV name text		one message to a device: the text and a
+					0 byte
+
+	Devices: VIA2, the Commander X16's VIA2 expansion at $9F10 (as the
+	x16emu -via2 socket provides). On other targets a device is
+	unavailable and using it is a run-time error. Device names are
+	checked at compile time.
 
 	S2	math: an operation name, then \eRn references separated by
 		spaces; the first is the result. Clears O and U, or sets O and
@@ -177,60 +189,98 @@ static int separator(char c)
 	return c == ' ' || c == '\t' || c == ',';
 }
 
-/* Read one line of numbers from the console, or from the data file */
-static int read_numbers(CMN_VM *vm, const char *s, int data)
-{
-	char line[INPUT_LINE];
-	uint8_t regs[CMN_REGISTERS];
-	int32_t values[CMN_REGISTERS];
-	const char *prompt = s, *p;
-	int n = 0, i, st, c;
-	size_t len;
-	FILE *in = stdin;
+/*
+	Devices for S0 and S1 DEV: a byte at a time, each message ending with
+	a 0 byte. A device a target lacks has no functions, and using it is a
+	run-time error.
+*/
+typedef struct {
+	const char *name;
+	int (*put)(uint8_t b);	/* send a byte: CMN_CONTINUE or CMN_E_IO */
+	int (*get)(void);	/* a received byte, or -1 if none yet */
+} DEVICE;
 
-	/* only the console has a prompt */
-	if (!data)
+#ifdef __CX16__
+/* VIA2 expansion at $9F10; reading $FF means no data yet */
+#define VIA2_DATA	(*(volatile uint8_t *)0x9F10)
+
+static int via2_put(uint8_t b)
+{
+	VIA2_DATA = b;
+	return CMN_CONTINUE;
+}
+
+static int via2_get(void)
+{
+	uint8_t b = VIA2_DATA;
+
+	return b == 0xFF ? -1 : (int)b;
+}
+#else
+#define via2_put	0
+#define via2_get	0
+#endif
+
+#define DEVICES		1
+static const DEVICE devices[DEVICES] = {
+	{"VIA2", via2_put, via2_get}
+};
+
+/* Part of a line received from each device, kept between calls */
+static char device_line[DEVICES][INPUT_LINE];
+static uint8_t device_len[DEVICES], device_over[DEVICES];
+
+/* Parse "NAME" and the space after it, setting *d and returning the rest */
+static int device(const char *s, int *d, const char **rest)
+{
+	const char *name = s;
+	size_t len;
+
+	while ((*s >= 'A' && *s <= 'Z') || (*s >= '0' && *s <= '9'))
+		++s;
+	len = (size_t)(s - name);
+	for (*d = 0; *d < DEVICES; ++*d)
+		if (strlen(devices[*d].name) == len && !strncmp(devices[*d].name, name, len))
+			break;
+	if (*d == DEVICES)
+		return CMN_E_BAD_DEVICE;
+	if (*s && *s != ' ')
+		return CMN_E_BAD_FORMAT;
+	*rest = *s ? s + 1 : s;
+	return CMN_CONTINUE;
+}
+
+/* Parse the \eDn references of an input string; with prompt, text before
+   the first reference is a prompt of *len characters */
+static int references(const char *s, int prompt, uint8_t *regs, int *n, size_t *len)
+{
+	const char *start = s;
+	int st;
+
+	if (prompt)
 		while (*s && *s != CMN_ESCAPE)
 			++s;
-	len = (size_t)(s - prompt);
+	*len = (size_t)(s - start);
+	*n = 0;
 	while (*s) {
 		if (*s == ' ') {
 			++s;
 			continue;
 		}
-		if (n == CMN_REGISTERS)
+		if (*n == CMN_REGISTERS)
 			return CMN_E_BAD_FORMAT;
-		if ((st = plain(&s, 'D', &regs[n++])) != 0)
+		if ((st = plain(&s, 'D', &regs[(*n)++])) != 0)
 			return st;
 	}
-	if (!n)
-		return CMN_E_BAD_FORMAT;
-	if (!vm)
-		return CMN_CONTINUE;
+	return *n ? CMN_CONTINUE : CMN_E_BAD_FORMAT;
+}
 
-	if (data) {
-		if (!data_file && !(data_file = fopen(data_name, "r")))
-			return CMN_E_DATA_FILE;
-		in = data_file;
-	} else if ((len && fwrite(prompt, 1, len, stdout) != len) || fflush(stdout) == EOF) {
-		return CMN_E_IO;
-	}
-	clear_flags(vm);
-	if (!fgets(line, sizeof(line), in)) {
-		if (ferror(in))
-			return CMN_E_IO;
-		vm->f |= F_U;
-		return CMN_CONTINUE;
-	}
-	if (!strchr(line, '\n') && !feof(in)) {
-		/* too long: discard the rest of the line */
-		while ((c = getc(in)) != EOF && c != '\n')
-			;
-		vm->f |= F_O;
-		return CMN_CONTINUE;
-	}
+/* Set the registers from the numbers on a line, or set O */
+static int parse_line(CMN_VM *vm, const char *p, const uint8_t *regs, int n)
+{
+	int32_t values[CMN_REGISTERS];
+	int i;
 
-	p = line;
 	for (i = 0; i < n; ++i) {
 		while (separator(*p))
 			++p;
@@ -251,14 +301,125 @@ static int read_numbers(CMN_VM *vm, const char *s, int data)
 	return CMN_CONTINUE;
 }
 
+/* Whether the last line read from the console [0] or the data file [1]
+   ended with CR, so that a LF right after it belongs to that line */
+static uint8_t after_cr[2];
+
+/*
+	Read a line ending with LF, CR or CR LF into line. Return 1 if one
+	was read, 0 at end of file or -1 for an error, and set *over if the
+	line was too long. A CR is never followed by a read ahead, so a
+	console line is complete when its end arrives.
+*/
+static int read_line(FILE *in, uint8_t *cr, char *line, int *over)
+{
+	size_t len = 0;
+	int c;
+
+	*over = 0;
+	for (;;) {
+		c = getc(in);
+		if (c == '\n' && *cr) {
+			*cr = 0;
+			continue;
+		}
+		*cr = c == '\r';
+		if (c == EOF) {
+			if (ferror(in))
+				return -1;
+			if (!len && !*over)
+				return 0;
+			break;
+		}
+		if (c == '\n' || c == '\r')
+			break;
+		if (len < INPUT_LINE - 1)
+			line[len++] = (char)c;
+		else
+			*over = 1;
+	}
+	line[len] = '\0';
+	return 1;
+}
+
+/* Read one line from the console (with a prompt) or the data file */
+static int read_file(CMN_VM *vm, const char *s, int data)
+{
+	char line[INPUT_LINE];
+	uint8_t regs[CMN_REGISTERS];
+	int n, st, over;
+	size_t len;
+	FILE *in = stdin;
+
+	if ((st = references(s, !data, regs, &n, &len)) != 0 || !vm)
+		return st;
+
+	if (data) {
+		if (!data_file && !(data_file = fopen(data_name, CMN_READ)))
+			return CMN_E_DATA_FILE;
+		in = data_file;
+	} else if ((len && fwrite(s, 1, len, stdout) != len) || fflush(stdout) == EOF) {
+		return CMN_E_IO;
+	}
+	clear_flags(vm);
+	if ((st = read_line(in, &after_cr[data], line, &over)) < 0)
+		return CMN_E_IO;
+	if (!st) {
+		vm->f |= F_U;
+		return CMN_CONTINUE;
+	}
+	if (over) {
+		vm->f |= F_O;
+		return CMN_CONTINUE;
+	}
+	return parse_line(vm, line, regs, n);
+}
+
+/* Read from a device without waiting: U if no complete line has arrived */
+static int read_device(CMN_VM *vm, const char *s)
+{
+	uint8_t regs[CMN_REGISTERS];
+	int d, n, st, c, over;
+	size_t len;
+
+	if ((st = device(s, &d, &s)) != 0 || (st = references(s, 0, regs, &n, &len)) != 0 || !vm)
+		return st;
+	if (!devices[d].get)
+		return CMN_E_NO_DEVICE;
+
+	clear_flags(vm);
+	for (;;) {
+		if ((c = devices[d].get()) < 0) {
+			vm->f |= F_U;
+			return CMN_CONTINUE;
+		}
+		if (!c)
+			break;
+		if (device_len[d] < INPUT_LINE - 1)
+			device_line[d][device_len[d]++] = (char)c;
+		else
+			device_over[d] = 1;
+	}
+	device_line[d][device_len[d]] = '\0';
+	over = device_over[d];
+	device_len[d] = device_over[d] = 0;
+	if (over) {
+		vm->f |= F_O;
+		return CMN_CONTINUE;
+	}
+	return parse_line(vm, device_line[d], regs, n);
+}
+
 static int input(CMN_VM *vm, const char *s)
 {
 	const char *p;
 
 	if ((p = command(s, "CON")) != 0)
-		return read_numbers(vm, p, 0);
+		return read_file(vm, p, 0);
 	if ((p = command(s, "DAT")) != 0)
-		return read_numbers(vm, p, 1);
+		return read_file(vm, p, 1);
+	if ((p = command(s, "DEV")) != 0)
+		return read_device(vm, p);
 	return CMN_E_BAD_OPERATION;
 }
 
@@ -296,29 +457,60 @@ static size_t utf8(int32_t v, char *buf, int one_line)
 	return 4;
 }
 
-static int pad(size_t len, uint8_t width, FILE *f)
+/* Where print writes: a file, or if that is 0, a device */
+static FILE *sink;
+static const DEVICE *sink_device;
+
+static int put(const char *p, size_t n)
 {
-	for (; len < width; ++len)
-		if (putc(' ', f) == EOF)
-			return CMN_E_IO;
+	int st;
+
+	for (; n; --n, ++p) {
+		if (sink) {
+#ifdef __CBM__
+			/* the console ends lines with CR */
+			if (*p == '\n' && (sink == stdout || sink == stderr)) {
+				if (putc('\r', sink) == EOF)
+					return CMN_E_IO;
+				continue;
+			}
+#endif
+			if (putc(*p, sink) == EOF)
+				return CMN_E_IO;
+		} else if ((st = sink_device->put((uint8_t)*p)) != 0) {
+			return st;
+		}
+	}
 	return CMN_CONTINUE;
 }
 
-/* Print, or with vm == 0 only check; with one_line, the text must not
-   hold a newline or carriage return */
-static int print(CMN_VM *vm, const char *s, FILE *f, int one_line)
+static int pad(size_t len, uint8_t width)
+{
+	int st;
+
+	for (; len < width; ++len)
+		if ((st = put(" ", 1)) != 0)
+			return st;
+	return CMN_CONTINUE;
+}
+
+/* Print to f, or if f is 0 to device d, or with vm == 0 only check; with
+   one_line, the text must not hold a newline or carriage return */
+static int print(CMN_VM *vm, const char *s, FILE *f, const DEVICE *d, int one_line)
 {
 	char buf[CMN_FORMAT_LEN];
 	CMN_REF ref;
 	size_t len;
 	int st;
 
+	sink = f;
+	sink_device = d;
 	while (*s) {
 		if (*s != CMN_ESCAPE) {
 			if (one_line && (*s == '\n' || *s == '\r'))
 				return CMN_E_BAD_FORMAT;
-			if (vm && putc(*s, f) == EOF)
-				return CMN_E_IO;
+			if (vm && (st = put(s, 1)) != 0)
+				return st;
 			++s;
 			continue;
 		}
@@ -331,10 +523,8 @@ static int print(CMN_VM *vm, const char *s, FILE *f, int one_line)
 				continue;
 			len = utf8(vm->r[ref.reg], buf, one_line);
 			/* one character, however many bytes */
-			if ((st = pad(1, ref.width, f)) != 0)
+			if ((st = pad(1, ref.width)) != 0 || (st = put(buf, len)) != 0)
 				return st;
-			if (fwrite(buf, 1, len, f) != len)
-				return CMN_E_IO;
 			continue;
 		}
 		if (ref.letter != 'D')
@@ -343,30 +533,50 @@ static int print(CMN_VM *vm, const char *s, FILE *f, int one_line)
 			continue;
 		cmn_format_places(vm->r[ref.reg], ref.places == CMN_NO_PLACES ? 3 : ref.places,
 			ref.comma, buf);
-		if ((st = pad(strlen(buf), ref.width, f)) != 0)
+		len = strlen(buf);
+		if ((st = pad(len, ref.width)) != 0 || (st = put(buf, len)) != 0)
 			return st;
-		if (fputs(buf, f) == EOF)
-			return CMN_E_IO;
 	}
 	return CMN_CONTINUE;
 }
 
 int cmn_print(CMN_VM *vm, const char *s, FILE *f)
 {
-	return print(vm, s, f, 0);
+	return print(vm, s, f, 0, 0);
 }
 
 /* The current time in UTC, ISO 8601, to the second; all zeroes if the
    time is not known, or if built with CMN_NO_CLOCK for targets without a
    clock */
+static void two(char *p, int v)
+{
+	p[0] = (char)('0' + v / 10 % 10);
+	p[1] = (char)('0' + v % 10);
+}
+
 static void timestamp(char *buf)
 {
 #ifndef CMN_NO_CLOCK
+	/* not strftime: on Commodore targets cc65 reads its conversion
+	   letters as PETSCII */
 	time_t t = time(0);
 	struct tm *tm = t == (time_t)-1 ? 0 : gmtime(&t);
+	int32_t year;
 
-	if (tm && strftime(buf, TIMESTAMP_LEN, "%Y-%m-%dT%H:%M:%SZ", tm) == TIMESTAMP_LEN - 1)
+	if (tm && tm->tm_year >= 0 && tm->tm_year <= 8099) {
+		year = (int32_t)tm->tm_year + 1900;
+		strcpy(buf, "0000-00-00T00:00:00Z");
+		buf[0] = (char)('0' + year / 1000);
+		buf[1] = (char)('0' + year / 100 % 10);
+		buf[2] = (char)('0' + year / 10 % 10);
+		buf[3] = (char)('0' + year % 10);
+		two(buf + 5, tm->tm_mon + 1);
+		two(buf + 8, tm->tm_mday);
+		two(buf + 11, tm->tm_hour);
+		two(buf + 14, tm->tm_min);
+		two(buf + 17, tm->tm_sec);
 		return;
+	}
 #endif
 	strcpy(buf, "0000-00-00T00:00:00Z");
 }
@@ -375,21 +585,33 @@ static int output(CMN_VM *vm, const char *s)
 {
 	char stamp[TIMESTAMP_LEN];
 	const char *p;
-	int st;
+	int st, d;
 
 	if ((p = command(s, "CON")) != 0)
-		return print(vm, p, stdout, 0);
+		return print(vm, p, stdout, 0, 0);
+	if ((p = command(s, "DEV")) != 0) {
+		/* check first, so a bad message sends nothing */
+		if ((st = device(p, &d, &p)) != 0 || (st = print(0, p, 0, 0, 0)) != 0 || !vm)
+			return st;
+		if (!devices[d].put)
+			return CMN_E_NO_DEVICE;
+		if ((st = print(vm, p, 0, &devices[d], 0)) != 0)
+			return st;
+		return devices[d].put(0);
+	}
 	if (!(p = command(s, "LOG")))
 		return CMN_E_BAD_OPERATION;
 	/* check first, so a bad entry writes nothing */
-	if ((st = print(0, p, 0, 1)) != 0 || !vm)
+	if ((st = print(0, p, 0, 0, 1)) != 0 || !vm)
 		return st;
-	if (!log_file && !(log_file = fopen(log_name, "a")))
+	/* CBM DOS appends only to a file that exists, so create it if need be */
+	if (!log_file && !(log_file = fopen(log_name, CMN_APPEND))
+			&& !(log_file = fopen(log_name, CMN_WRITE)))
 		return CMN_E_LOG_FILE;
 	timestamp(stamp);
 	if (fputs(stamp, log_file) == EOF || putc(' ', log_file) == EOF)
 		return CMN_E_IO;
-	if ((st = print(vm, p, log_file, 1)) != 0)
+	if ((st = print(vm, p, log_file, 0, 1)) != 0)
 		return st;
 	if (putc('\n', log_file) == EOF || fflush(log_file) == EOF)
 		return CMN_E_IO;

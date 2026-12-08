@@ -14,6 +14,7 @@ A rewrite of v1 in portable C. Like v1, it is a small interpreted byte-code lang
     make portable   # fail if any source uses 64-bit or floating point types
     make cx16       # bin/CMN.PRG, the interpreter for the Commander X16 (cc65)
     make test6502   # the test suite on a 6502 build of cmn, run in cc65's sim65
+    make testx16    # tests/x16/*.cmn on bin/CMN.PRG in the X16 emulator, over VIA2
     make clean
 
     bin/cmnc [-l] [-o out.cbc] prog.cmn     # -l prints a listing
@@ -21,6 +22,10 @@ A rewrite of v1 in portable C. Like v1, it is a small interpreted byte-code lang
     tests/run.sh tests/demo.cmn             # run selected tests
 
 The cc65 targets use `CC65_HOME`, which defaults to `~/Workspace/tools/cc65` and must hold `bin/`, `include/`, `lib/` and `cfg/`. Override it with `make cx16 CC65_HOME=/opt/cc65`. Only the interpreter is built for 6502 targets: compile programs with `bin/cmnc` on the host and copy the `.cbc` files over, since byte code is portable. Build with `-DCMN_NO_CLOCK` for a target without a clock. Log timestamps are then `0000-00-00T00:00:00Z`.
+
+On the X16, run `RUN:REM PROG.CBC` after `LOAD "CMN.PRG"`. Options may be typed in upper case (`-T`). The screen is switched to ISO mode, so it shows ASCII as is. Log timestamps come from the X16's clock, which has no time zone, so they are UTC only if that clock is set to UTC. In the emulator, `-rtc` sets it from the host's local time.
+
+`make testx16` needs the X16 emulator with VIA2 socket support (x16-emulator PR #376). `X16EMU` names its directory, by default `~/Workspace/tools/x16-emulator`. `tests/x16/run.py` compiles each test, starts the emulator with no window or sound, plays the host side of the VIA2 conversation, and shuts the emulator down. Its directives are `#DevExpect line` (a message the X16 sends), `#DevSend line` (a line sent back) and `#DevPause seconds`, taken in source order.
 
 `cmn` exits with status 0 after `ESC`, 1 for usage or file problems, 2 for a run-time error, and 3 after `S9 ABORT`. Errors and abort messages are reported on stderr with the program counter.
 
@@ -90,7 +95,9 @@ Strings are deliberately read-only. No instruction can write to them, and they c
 
     \e [,] [width] [.places] letter digit
 
-`cmnc` checks every system-function string at compile time by running the function itself in check-only mode, so the compiler and the interpreter can't disagree. User functions (`U0`–`U9`) are not checked. Byte code is checked again at run time.
+`cmnc` checks every system-function string at compile time by running the function itself in check-only mode, so the compiler and the interpreter can't disagree. Byte code is checked again at run time.
+
+There are no user functions: a program can use only the functions built into the interpreter, so nothing outside it can be loaded into a run. Devices are reached through `DEV` instead.
 
 ### S0: input
 
@@ -103,9 +110,10 @@ EXT(S0, 'DAT \eD0 \eD1')                     ; from the data file
 |---|---|
 | `CON [prompt] \eDn ...` | The console. Text before the first reference is a prompt. |
 | `DAT \eDn ...` | The data file, `common.dat` unless `cmn -d` sets another. It is opened on first use, and can't have a prompt. |
+| `DEV name \eDn ...` | A device, without waiting. Bytes are collected across calls until a 0 byte ends the line, and U is set until then. |
 
 - After the prompt, if any, only plain `\eDn` references and spaces are allowed.
-- One line is read per call. The numbers on it can be separated by spaces, tabs or commas, and use the same forms as source literals.
+- One line is read per call. A line ends with LF, CR or CR LF. The numbers on it can be separated by spaces, tabs or commas, and use the same forms as source literals.
 - On success, O and U are cleared and the registers are set in order.
 - U is set at end of input. O is set if the line doesn't hold exactly one valid number per reference, including a number out of range or a line longer than 127 characters.
 - On failure, no register changes.
@@ -121,6 +129,7 @@ EXT(S1, 'LOG total \e,.2D0')             ; 2026-12-07T21:15:04Z total 1,265.00
 | Operation | Writes to |
 |---|---|
 | `CON text` | The console |
+| `DEV name text` | One message to a device: the text, then a 0 byte |
 | `LOG text` | One entry in the log file, `common.log` unless `cmn -l` sets another. Each entry is a UTC timestamp (ISO 8601, to the second), a space, the text and a newline. The file is opened on first use and appended to, and each entry is flushed. |
 
 A log entry is always a single line. The compiler rejects `\n` and `\r` in `LOG` text, and `\eC` prints U+FFFD for them. A log file that can't be opened is a run-time error.
@@ -177,9 +186,22 @@ EXT(S9, 'ABORT balance is negative: \eD0')
 
 `ABORT` stops the program. The optional message after it follows the rules for S1. `cmn` prints `prog.cbc: abort at 000C: balance is negative: -5.000` to stderr and exits with status 3. The VM returns `CMN_ABORT` and leaves the message in `vm->message`. A host prints it with `cmn_print()` (`src/system.h`).
 
+### Devices
+
+```
+EXT(S1, 'DEV VIA2 total \e,.2D0')       ; send "total 1,265.00" and a 0 byte
+EXT(S0, 'DEV VIA2 \eD0 \eD1')          ; U until a line has arrived
+```
+
+| Device | Target | Bytes |
+|---|---|---|
+| `VIA2` | Commander X16 | Written to and read from `$9F10`, the VIA2 expansion. In x16emu, `-via2 -via2-socket path` connects it to a UNIX socket on the host. Reading `$FF` means no data yet, so `$FF` is never part of a message. Text is UTF-8, which never holds `$FF`. |
+
+The compiler checks the device name. On a target without the device, such as the hosted `cmn`, using it is a run-time error ("device not available"). Since `\eC` prints U+FFFD in place of a 0 character, a program can't end a message early.
+
 ### Slots
 
-`S0`–`S9` are functions 0–9 and `U0`–`U9` are 15–6, the same mapping as v1. `S4`–`S8` are free. A host installs functions in `vm->fn[]`, and `cmn_system()` installs the standard ones.
+`S0`–`S15` are functions 0–15. `S4`–`S8` and `S10`–`S15` are free, kept for categories such as graphics and sound. `EXT` of a slot with no function is a compile error. A host installs functions in `vm->fn[]`, and `cmn_system()` installs the standard ones. In the byte code, `EXT` is `fz`, where `z` is the slot.
 
 ## Byte-code file (`.cbc`)
 

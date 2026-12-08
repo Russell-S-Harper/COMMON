@@ -1,0 +1,4 @@
+RCD(T)
+	EXT(S16, 'CON hi')		; #CompileError expected a system function S0-S15, found 'S16'
+	ESC
+END(T)

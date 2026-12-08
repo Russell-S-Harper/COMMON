@@ -1,0 +1,4 @@
+RCD(T)
+	EXT(S0, 'DEV VIA2 value? \eD0')	; #CompileError bad format in string for S0
+	ESC
+END(T)

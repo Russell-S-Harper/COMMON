@@ -1,5 +1,0 @@
-; user function strings are not checked, and none are installed by cmn
-RCD(T)
-	EXT(U0, 'anything at all')	; #ExpectError undefined function
-	ESC
-END(T)

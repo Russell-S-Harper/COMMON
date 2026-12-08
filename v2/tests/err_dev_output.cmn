@@ -1,0 +1,6 @@
+; VIA2 exists only on the Commander X16 build
+RCD(T)
+	SET(R0, 1.5)
+	EXT(S1, 'DEV VIA2 value \eD0')	; #ExpectError device not available
+	ESC
+END(T)
