@@ -252,13 +252,16 @@ int main(int argc, char **argv)
 			if (!running[j])
 				continue;
 			job = (CMN_JOB *)cmn_job(j);
-			s = CMN_CONTINUE;
-			for (k = 0; k < CMN_SLICE && s == CMN_CONTINUE; ++k) {
-				pc = job->vm.pc;
-				s = cmn_step(&job->vm);
-				if (tracing)
+			if (tracing) {
+				s = CMN_CONTINUE;
+				for (k = 0; k < CMN_SLICE && s == CMN_CONTINUE; ++k) {
+					s = cmn_step(&job->vm);
 					trace(job, jobs > 1);
+				}
+			} else {
+				s = cmn_slice(&job->vm, CMN_SLICE);
 			}
+			pc = job->vm.at;
 			if (s == CMN_CONTINUE || s == CMN_YIELD)
 				continue;
 

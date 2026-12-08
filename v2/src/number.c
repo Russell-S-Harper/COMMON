@@ -1,5 +1,68 @@
 #include "number.h"
 
+/*
+	Multiplication and division are built from 16-bit pieces. On cc65 the
+	pieces use its assembly helpers, much faster than its general 32-bit
+	multiply and divide, and the hot functions are marked with HOT_BEGIN
+	and HOT_END (see target.h). Elsewhere they are plain C.
+*/
+#ifdef __CC65__
+#include <cc65.h>
+#define MUL16(a, b)	umul16x16r32((unsigned)(a), (unsigned)(b))
+#else
+#define MUL16(a, b)	((uint32_t)(uint16_t)(a) * (uint16_t)(b))
+#endif
+
+HOT_BEGIN
+
+/* q = n / d and returns n % d, where d < 32768 and n < d * 65536: cc65's
+   udiv32by16r16 gives wrong results for larger divisors */
+static uint16_t div16(uint32_t n, uint16_t d, uint16_t *q)
+{
+	uint16_t w;
+#ifdef __CC65__
+	uint32_t t;
+#endif
+
+	/* below 65536, and often below d, 16-bit arithmetic is enough */
+	if (!(uint16_t)(n >> 16)) {
+		w = (uint16_t)n;
+		if (w < d) {
+			*q = 0;
+			return w;
+		}
+		*q = w / d;
+		return (uint16_t)(w - *q * d);
+	}
+#ifdef __CC65__
+	t = udiv32by16r16(n, d);
+	*q = (uint16_t)t;
+	return (uint16_t)(t >> 16);
+#else
+	*q = (uint16_t)(n / d);
+	return (uint16_t)(n % d);
+#endif
+}
+
+/* Returns m / d and sets *rem = m % d, for d < 32768: two 16-bit steps */
+static uint32_t divmod32(uint32_t m, uint16_t d, uint16_t *rem)
+{
+	uint16_t hi, lo;
+
+	*rem = div16(m >> 16, d, &hi);
+	*rem = div16(((uint32_t)*rem << 16) | (uint16_t)m, d, &lo);
+	return ((uint32_t)hi << 16) | lo;
+}
+
+/* q * d, for a product that fits in 32 bits */
+static uint32_t mul32x16(uint32_t q, uint16_t d)
+{
+	return MUL16((uint16_t)q, d) + (MUL16((uint16_t)(q >> 16), d) << 16);
+}
+
+/* The top bit of a 32-bit value, without shifting it 31 places */
+#define TOP(x)	((uint8_t)((x) >> 24) & 0x80)
+
 /* Unsigned 64-bit quantity built from two 32-bit halves */
 typedef struct {
 	uint32_t hi, lo;
@@ -13,25 +76,62 @@ static uint32_t magnitude(int32_t a)
 /* r = a * b */
 static void mul32(uint32_t a, uint32_t b, U64 *r)
 {
-	uint32_t a0 = a & 0xFFFFUL, a1 = a >> 16;
-	uint32_t b0 = b & 0xFFFFUL, b1 = b >> 16;
-	uint32_t p00 = a0 * b0, p01 = a0 * b1, p10 = a1 * b0, p11 = a1 * b1;
-	uint32_t mid = (p00 >> 16) + (p01 & 0xFFFFUL) + (p10 & 0xFFFFUL);
+	uint16_t a0 = (uint16_t)a, a1 = (uint16_t)(a >> 16);
+	uint16_t b0 = (uint16_t)b, b1 = (uint16_t)(b >> 16);
+	/* a high half is often 0, and then so are its products */
+	uint32_t p00 = MUL16(a0, b0), p01 = b1 ? MUL16(a0, b1) : 0;
+	uint32_t p10 = a1 ? MUL16(a1, b0) : 0, p11 = a1 && b1 ? MUL16(a1, b1) : 0;
+	uint32_t mid = (p00 >> 16) + (uint16_t)p01 + (uint16_t)p10;
 
-	r->lo = (p00 & 0xFFFFUL) | (mid << 16);
+	r->lo = (uint16_t)p00 | (mid << 16);
 	r->hi = p11 + (p01 >> 16) + (p10 >> 16) + (mid >> 16);
 }
 
 /* n = n / d, returns n % d; d must be nonzero */
 static uint32_t divmod64(U64 *n, uint32_t d)
 {
-	uint32_t rem = 0, carry;
-	int i;
+	uint16_t digit[4], rem16, k;
+	uint32_t rem, carry;
+	uint8_t i;
 
-	for (i = 0; i < 64; ++i) {
-		carry = rem >> 31;
-		rem = (rem << 1) | (n->hi >> 31);
-		n->hi = (n->hi << 1) | (n->lo >> 31);
+	if (d < 0x8000UL) {
+		/* long division in four 16-bit digits, most significant first:
+		   each step divides less than d * 65536 by d */
+		digit[0] = (uint16_t)(n->hi >> 16);
+		digit[1] = (uint16_t)n->hi;
+		digit[2] = (uint16_t)(n->lo >> 16);
+		digit[3] = (uint16_t)n->lo;
+		rem16 = 0;
+		for (k = 0; k < 4; ++k)
+			rem16 = div16(((uint32_t)rem16 << 16) | digit[k], (uint16_t)d, &digit[k]);
+		n->hi = ((uint32_t)digit[0] << 16) | digit[1];
+		n->lo = ((uint32_t)digit[2] << 16) | digit[3];
+		return rem16;
+	}
+
+	/* bit by bit: n shifts left into rem, and the quotient bits shift
+	   in behind it. When the high half is below d, as it always is for
+	   cmn_div, it is the first remainder, the quotient's high half is 0,
+	   and half the steps are saved. */
+	if (n->hi < d) {
+		rem = n->hi;
+		n->hi = 0;
+		for (i = 32; i; --i) {
+			carry = TOP(rem);
+			rem = (rem << 1) | (TOP(n->lo) ? 1 : 0);
+			n->lo <<= 1;
+			if (carry || rem >= d) {
+				rem -= d;
+				n->lo |= 1;
+			}
+		}
+		return rem;
+	}
+	rem = 0;
+	for (i = 64; i; --i) {
+		carry = TOP(rem);
+		rem = (rem << 1) | (TOP(n->hi) ? 1 : 0);
+		n->hi = (n->hi << 1) | (TOP(n->lo) ? 1 : 0);
 		n->lo <<= 1;
 		if (carry || rem >= d) {
 			rem -= d;
@@ -115,6 +215,8 @@ int cmn_div(int32_t a, int32_t b, int32_t *r)
 	round_even(&q, rem * 2, d);
 	return finish(&q, (a < 0) != (b < 0), 1, r);
 }
+
+HOT_END
 
 /* Sign of the result follows the dividend, as in C: 7 % -2 = 1, -7 % 2 = -1 */
 int cmn_mod(int32_t a, int32_t b, int32_t *r)
@@ -203,11 +305,12 @@ int cmn_parse(const char **sp, int32_t *r)
 }
 
 /* Divisors to keep places decimal places of a number scaled by 1000 */
-static const uint32_t divisors[] = {1000, 100, 10, 1};
+static const uint16_t divisors[] = {1000, 100, 10, 1};
 
 int cmn_round(int32_t v, int places, int mode, int32_t *r)
 {
-	uint32_t d = divisors[places], m = magnitude(v), q = m / d, rem = m % d;
+	uint16_t d = divisors[places], rem;
+	uint32_t q = divmod32(magnitude(v), d, &rem);
 
 	if (rem) {
 		switch (mode) {
@@ -217,7 +320,7 @@ int cmn_round(int32_t v, int places, int mode, int32_t *r)
 		}
 	}
 	/* q <= 2147484 when places is 0, so q * d cannot wrap */
-	q *= d;
+	q = mul32x16(q, d);
 	if (q > (uint32_t)CMN_MAX) {
 		*r = CMN_INVALID;
 		return NUM_OVERFLOW;
@@ -226,6 +329,7 @@ int cmn_round(int32_t v, int places, int mode, int32_t *r)
 	return NUM_OK;
 }
 
+HOT_BEGIN
 int cmn_sqrt(int32_t v, int32_t *r)
 {
 	U64 n, sq;
@@ -251,6 +355,7 @@ int cmn_sqrt(int32_t v, int32_t *r)
 	*r = (int32_t)s;
 	return NUM_OK;
 }
+HOT_END
 
 void cmn_format(int32_t v, char *buf)
 {
@@ -260,7 +365,8 @@ void cmn_format(int32_t v, char *buf)
 void cmn_format_places(int32_t v, int places, int comma, char *buf)
 {
 	char tmp[CMN_FORMAT_LEN];
-	uint32_t d = divisors[places], m, q, rem;
+	uint16_t d = divisors[places], rem, digit;
+	uint32_t q;
 	int i = 0, n;
 
 	if (v == CMN_INVALID) {
@@ -268,9 +374,7 @@ void cmn_format_places(int32_t v, int places, int comma, char *buf)
 		buf[1] = '\0';
 		return;
 	}
-	m = magnitude(v);
-	q = m / d;
-	rem = m % d;
+	q = divmod32(magnitude(v), d, &rem);
 	if (2 * rem > d || (2 * rem == d && (q & 1)))
 		++q;
 
@@ -278,8 +382,8 @@ void cmn_format_places(int32_t v, int places, int comma, char *buf)
 	if (q && v < 0)
 		*buf++ = '-';
 	for (n = 0; n < places; ++n) {
-		tmp[i++] = (char)('0' + q % 10);
-		q /= 10;
+		q = divmod32(q, 10, &digit);
+		tmp[i++] = (char)('0' + digit);
 	}
 	if (places)
 		tmp[i++] = '.';
@@ -287,8 +391,8 @@ void cmn_format_places(int32_t v, int places, int comma, char *buf)
 	do {
 		if (comma && n && !(n % 3))
 			tmp[i++] = ',';
-		tmp[i++] = (char)('0' + q % 10);
-		q /= 10;
+		q = divmod32(q, 10, &digit);
+		tmp[i++] = (char)('0' + digit);
 		++n;
 	} while (q);
 	while (i)
@@ -299,7 +403,8 @@ void cmn_format_places(int32_t v, int places, int comma, char *buf)
 void cmn_format_basic(int32_t v, char *buf)
 {
 	char digits[11];
-	uint32_t a, ip, fp;
+	uint32_t a, ip;
+	uint16_t fp, digit;
 	int n = 0, i;
 
 	if (v == CMN_INVALID) {
@@ -310,7 +415,7 @@ void cmn_format_basic(int32_t v, char *buf)
 	*buf++ = v < 0 ? '-' : ' ';
 	a = v < 0 ? (uint32_t)0 - (uint32_t)v : (uint32_t)v;
 	if (a >= 1000000000UL)
-		a = (a + 5) / 10 * 10;
+		a = mul32x16(divmod32(a + 5, 10, &digit), 10);
 	if (a && a < 10) {
 		/* below .01: one digit, as 1E-03 to 9E-03 */
 		*buf++ = (char)('0' + a);
@@ -322,12 +427,11 @@ void cmn_format_basic(int32_t v, char *buf)
 		*buf = '\0';
 		return;
 	}
-	ip = a / CMN_SCALE;
-	fp = a % CMN_SCALE;
+	ip = divmod32(a, CMN_SCALE, &fp);
 	if (ip || !fp) {
 		do {
-			digits[n++] = (char)('0' + ip % 10);
-			ip /= 10;
+			ip = divmod32(ip, 10, &digit);
+			digits[n++] = (char)('0' + digit);
 		} while (ip);
 		while (n)
 			*buf++ = digits[--n];
@@ -335,8 +439,8 @@ void cmn_format_basic(int32_t v, char *buf)
 	if (fp) {
 		*buf++ = '.';
 		for (i = 100; fp; i /= 10) {
-			*buf++ = (char)('0' + fp / (uint32_t)i);
-			fp %= (uint32_t)i;
+			*buf++ = (char)('0' + fp / (uint16_t)i);
+			fp %= (uint16_t)i;
 		}
 	}
 	*buf++ = ' ';

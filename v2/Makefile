@@ -47,7 +47,13 @@ $(BIN)/CMN.PRG: $(SRC)/cmn.c $(SRC)/job.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/num
 $(BIN)/cmn6502.prg: $(SRC)/cmn.c $(SRC)/job.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c $(SRC)/job.h $(SRC)/vm.h $(SRC)/system.h $(SRC)/number.h $(SRC)/opcodes.h $(SRC)/target.h | $(BIN)
 	$(CL65) -t sim6502 -O -DCMN_NO_CLOCK -o $@ $(SRC)/cmn.c $(SRC)/job.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c
 
-test6502: $(BIN)/cmnc $(BIN)/cmn6502.prg
+# number.c on the 6502, checked against cases written by number_check
+$(BIN)/number6502.prg: tests/number6502.c $(SRC)/number.c $(SRC)/number.h | $(BIN)
+	$(CL65) -t sim6502 -O -o $@ tests/number6502.c $(SRC)/number.c
+
+test6502: $(BIN)/cmnc $(BIN)/cmn6502.prg $(BIN)/number_check $(BIN)/number6502.prg
+	./$(BIN)/number_check -w $(BIN)/cases.bin >/dev/null
+	$(CC65_HOME)/bin/sim65 $(BIN)/number6502.prg $(BIN)/cases.bin
 	CMN="$(CC65_HOME)/bin/sim65 $(BIN)/cmn6502.prg" ./tests/run.sh
 
 # tests/x16/*.cmn on the CX16 build in the X16 emulator, talking over VIA2

@@ -136,6 +136,7 @@ void cmn_close_files(void)
 	log_file = data_file = 0;
 }
 
+HOT_BEGIN
 /* If s starts with the operation name, followed by the end or a space,
    return what follows the space, else 0 */
 static const char *command(const char *s, const char *name)
@@ -202,6 +203,7 @@ static int separator(char c)
 {
 	return c == ' ' || c == '\t' || c == ',';
 }
+HOT_END
 
 /*
 	Devices for S0 and S1 DEV: a byte at a time, each message ending with
@@ -244,6 +246,7 @@ static const DEVICE devices[DEVICES] = {
 static char device_line[DEVICES][INPUT_LINE];
 static uint8_t device_len[DEVICES], device_over[DEVICES];
 
+HOT_BEGIN
 /* Parse "NAME" and the space after it, setting *d and returning the rest */
 static int device(const char *s, int *d, const char **rest)
 {
@@ -288,6 +291,7 @@ static int references(const char *s, int prompt, uint8_t *regs, int *n, size_t *
 	}
 	return CMN_CONTINUE;
 }
+HOT_END
 
 /* Set the registers from the numbers on a line, or set O */
 static int parse_line(CMN_VM *vm, const char *p, const uint8_t *regs, int n)
@@ -455,6 +459,7 @@ static int read_device(CMN_VM *vm, const char *s)
 static uint8_t share[SHARE_SIZE];
 #endif
 
+HOT_BEGIN
 /* The offset of the end marker, after making the layout valid */
 static uint16_t share_end(void)
 {
@@ -592,7 +597,9 @@ static int input(CMN_VM *vm, const char *s)
 		return share_read(vm, p);
 	return CMN_E_BAD_OPERATION;
 }
+HOT_END
 
+HOT_BEGIN
 /* Encode the character for v (code point int(v)) in UTF-8, return its
    length; with one_line, newline and carriage return are replaced too */
 static size_t utf8(int32_t v, char *buf, int one_line)
@@ -725,6 +732,7 @@ int cmn_print(CMN_VM *vm, const char *s, FILE *f)
 {
 	return print(vm, s, f, 0, 0);
 }
+HOT_END
 
 /* The current time in UTC, ISO 8601, to the second; all zeroes if the
    time is not known, or if built with CMN_NO_CLOCK for targets without a
@@ -764,6 +772,7 @@ static void timestamp(char *buf)
 	strcpy(buf, "0000-00-00T00:00:00Z");
 }
 
+HOT_BEGIN
 static int output(CMN_VM *vm, const char *s)
 {
 	char stamp[TIMESTAMP_LEN];
@@ -970,6 +979,7 @@ static int control(CMN_VM *vm, const char *s)
 	vm->message = s;
 	return CMN_ABORT;
 }
+HOT_END
 
 const CMN_FUNCTION cmn_functions[CMN_FUNCTIONS] = {
 	input, output, math, data, 0, 0, 0, 0, 0, control

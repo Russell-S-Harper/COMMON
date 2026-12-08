@@ -1,6 +1,11 @@
 /*
 	Host-only check of src/number.c against a 64-bit reference. This file
 	is not part of the portable sources and may use 64-bit types.
+
+	With -w file, it also writes the first cases with their reference
+	results, for tests/number6502.c to check the 6502 build: records of
+	an operation letter, a and b (4 bytes each, little-endian), the
+	status and the result.
 */
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,7 +26,8 @@ static uint32_t next(void)
 static int32_t pick(void)
 {
 	static const int32_t edges[] = {0, 1, -1, 500, -500, 1000, -1000, 1500, 2500,
-		CMN_MAX, -CMN_MAX, CMN_MAX - 1, 46341000, -46341000, 999, 1001};
+		CMN_MAX, -CMN_MAX, CMN_MAX - 1, 46341000, -46341000, 999, 1001,
+		32767, -32767, 32768, -32768, 65535, -65535, 65536, -65536};
 	int32_t v;
 
 	switch (next() % 4) {
@@ -131,15 +137,40 @@ static void check_format(int32_t v, int places)
 	}
 }
 
+static FILE *cases;
+static long written;
+#define WRITE_CASES	4000
+
+static void put32(int32_t v)
+{
+	uint32_t u = (uint32_t)v;
+
+	fputc((int)(u & 0xFF), cases);
+	fputc((int)((u >> 8) & 0xFF), cases);
+	fputc((int)((u >> 16) & 0xFF), cases);
+	fputc((int)(u >> 24), cases);
+}
+
 static void check(const char *op, int32_t a, int32_t b, int s, int32_t r, int es, int32_t er)
 {
+	if (cases && written < WRITE_CASES * 22) {
+		/* add sub mul div, % for mod, q for sqrt, r for round (b is
+		   places + 4 * mode) */
+		fputc(op[0] == 'm' && op[1] == 'o' ? '%' : op[0] == 's' && op[1] == 'q' ? 'q' : op[0],
+			cases);
+		put32(a);
+		put32(b);
+		fputc(es, cases);
+		put32(er);
+		++written;
+	}
 	if (s != es || (s != NUM_DIVZERO && r != er)) {
 		if (failures++ < 20)
 			printf("%s(%d, %d): got %d/%d, expected %d/%d\n", op, a, b, s, r, es, er);
 	}
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
 	long i, n = 2000000;
 	int32_t a, b, r, er, back;
@@ -148,6 +179,10 @@ int main(void)
 	char buf[CMN_FORMAT_LEN];
 	const char *cp;
 
+	if (argc == 3 && !strcmp(argv[1], "-w") && !(cases = fopen(argv[2], "wb"))) {
+		perror(argv[2]);
+		return 1;
+	}
 	for (i = 0; i < n; ++i) {
 		a = pick();
 		b = pick();
@@ -201,6 +236,8 @@ int main(void)
 				printf("round trip %d: '%s' gave %d/%d\n", a, buf, s, back);
 		}
 	}
+	if (cases)
+		fclose(cases);
 	printf("%ld cases, %d failures\n", n, failures);
 	return failures != 0;
 }
