@@ -1,6 +1,6 @@
 # COMMON demo: two BASIC jobs sharing values
 
-Two ordinary-looking BASIC programs run **at the same time** on the Commander X16, each as a job in its own 8K bank of extended memory. The interpreter gives each job a turn of 64 instructions, then switches to the next: preemptive time-slicing in the spirit of the Amiga. Neither program has to cooperate.
+Two ordinary-looking BASIC programs run **at the same time** on the Commander X16, each as a job in its own 8K bank of extended memory. The interpreter gives each job a turn of 64 instructions, then switches to the next: preemptive time-slicing in the spirit of the Commodore Amiga. Neither program has to cooperate.
 
 * `primes.bas` finds the primes up to 200. Each time it finds one, it shares the count so far and the latest prime under the tag `PRIMES`.
 * `watch.bas` keeps reading those values while `primes` runs, and reports every five primes.

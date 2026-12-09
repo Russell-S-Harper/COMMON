@@ -4,7 +4,7 @@ A rewrite of v1 in portable C. Like v1, it is a small interpreted byte-code lang
 
 * Numbers are **fixed decimal**: a 32-bit integer that holds the value × 1000. For example, `32889` represents 32.889. The range is ±2147483.647.
 * The interpreter is **C** that uses no integer type wider than 32 bits and no floating point, so it can be ported to cc65 or oscar64. Wider products and quotients are built from 32-bit halves in `src/number.c`.
-* A **compiler** (`cmnc`) turns source into byte code, with constants and expressions built in, so `cpp`, `xa`, re2c, flex and bison are no longer needed.
+* A **compiler** (`cmnc`) turns source into byte code, with constants and expressions built in, so `cpp`, `xa`, `re2c`, `flex` and `bison` are no longer needed.
 * A **translator** (`cmbasic`) turns Commodore BASIC V2 source into COMMON source. See [BASIC](#basic).
 * Byte code is **fully relocatable**: branches are PC-relative, data is addressed by cell index, and strings by offset into a read-only pool.
 
