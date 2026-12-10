@@ -250,8 +250,9 @@ static int reg(const char *s)
 	return 0;
 }
 
-/* System functions S0-S15; there are no user functions, so that every
-   program uses only the functions built into the interpreter */
+/* System functions S0-S9, as documented; S10-S15 are accepted, kept in
+   reserve. There are no user functions, so that every program uses
+   only the functions built into the interpreter */
 static int function(const char *s)
 {
 	int n = -1;
@@ -261,7 +262,7 @@ static int function(const char *s)
 	else if (s[0] == 'S' && s[1] == '1' && s[2] >= '0' && s[2] <= '5' && !s[3])
 		n = 10 + s[2] - '0';
 	if (n < 0) {
-		error("expected a system function S0-S15, found '%s'", s);
+		error("expected a system function S0-S9, found '%s'", s);
 		return 0;
 	}
 	if (!cmn_functions[n]) {
