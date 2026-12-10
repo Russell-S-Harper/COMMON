@@ -50,7 +50,7 @@
 		CON text		to the console
 		LOG text		one entry in the log file, opened on first
 					use for appending (common.log, or set by
-					the host): a UTC timestamp, a space, the
+					the host): a local timestamp, a space, the
 					text, and a newline. The text must not hold
 					a newline or carriage return, and \eC gives
 					U+FFFD for them, so an entry is one line.
@@ -114,7 +114,7 @@
 #include "system.h"
 
 #define INPUT_LINE	128
-#define TIMESTAMP_LEN	21	/* 2026-12-07T21:15:04Z plus terminator */
+#define TIMESTAMP_LEN	20	/* 2026-12-07T21:15:04 plus terminator */
 
 static const char *log_name = "common.log", *data_name = "common.dat";
 static FILE *log_file, *data_file;
@@ -734,9 +734,9 @@ int cmn_print(CMN_VM *vm, const char *s, FILE *f)
 }
 HOT_END
 
-/* The current time in UTC, ISO 8601, to the second; all zeroes if the
-   time is not known, or if built with CMN_NO_CLOCK for targets without a
-   clock */
+/* The current local time, ISO 8601 with no time zone, to the second;
+   all zeroes if the time is not known, or if built with CMN_NO_CLOCK for
+   targets without a clock */
 #ifndef CMN_NO_CLOCK
 static void two(char *p, int v)
 {
@@ -751,12 +751,12 @@ static void timestamp(char *buf)
 	/* not strftime: on Commodore targets cc65 reads its conversion
 	   letters as PETSCII */
 	time_t t = time(0);
-	struct tm *tm = t == (time_t)-1 ? 0 : gmtime(&t);
+	struct tm *tm = t == (time_t)-1 ? 0 : localtime(&t);
 	int32_t year;
 
 	if (tm && tm->tm_year >= 0 && tm->tm_year <= 8099) {
 		year = (int32_t)tm->tm_year + 1900;
-		strcpy(buf, "0000-00-00T00:00:00Z");
+		strcpy(buf, "0000-00-00T00:00:00");
 		buf[0] = (char)('0' + year / 1000);
 		buf[1] = (char)('0' + year / 100 % 10);
 		buf[2] = (char)('0' + year / 10 % 10);
@@ -769,7 +769,7 @@ static void timestamp(char *buf)
 		return;
 	}
 #endif
-	strcpy(buf, "0000-00-00T00:00:00Z");
+	strcpy(buf, "0000-00-00T00:00:00");
 }
 
 HOT_BEGIN

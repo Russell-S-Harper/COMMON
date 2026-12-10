@@ -159,8 +159,8 @@ $messages"
 		status=$?
 		errors=$(cat "$cbc.err")
 		if [ -f "$cbc.log" ]; then
-			# every entry starts with a UTC ISO 8601 timestamp and a space
-			bad=$(grep -cvE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z ' "$cbc.log")
+			# every entry starts with a local ISO 8601 timestamp and a space
+			bad=$(grep -cvE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2} ' "$cbc.log")
 			log=$(sed 's/^[^ ]* //' "$cbc.log")
 			if [ "$bad" -ne 0 ]; then
 				problem="log entries without a timestamp:
