@@ -22,7 +22,7 @@ $(BIN):
 
 # number_check is host-only: it verifies src/number.c against 64-bit arithmetic
 $(BIN)/number_check: tests/number_check.c $(SRC)/number.c $(SRC)/number.h | $(BIN)
-	$(CC) -O2 -Wall -o $@ tests/number_check.c $(SRC)/number.c
+	$(CC) -O2 -Wall -Wdeclaration-after-statement -o $@ tests/number_check.c $(SRC)/number.c
 
 test: all $(BIN)/number_check
 	./$(BIN)/number_check
