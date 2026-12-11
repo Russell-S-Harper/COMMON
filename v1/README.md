@@ -14,7 +14,7 @@ For example:
 
 Why 6502 and not, for example, x86?
 
-* 6502 assembler is very easy and has a large archive of existing functions
+* 6502 assembly is very easy and has a large archive of existing functions
 * existing 6502 SWEET16 already has the “hard work” done
 * interesting to see it run in newer faster versions of 6502 processors
 * how do you think [Bender](https://spectrum.ieee.org/the-truth-about-benders-brain) does what he does? (or the [Terminator](https://www.apl2bits.net/2016/07/18/terminator-6502/)!)
@@ -33,7 +33,7 @@ In progress:
 The meat of the project:
 
 * `common/common.h`: details of instructions
-* `common/common.asm`: assembler code for the instructions
+* `common/common.asm`: assembly code for the instructions
 * `common/macros.h`: macros used to define the interpreted byte-code
 * `common/appl.src`: sample source file using the macros
 

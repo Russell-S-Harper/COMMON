@@ -834,7 +834,7 @@ _3	LDA _F		; clear underflow
 _4	JMP _RETI0X	; pull X, transfer I0 to r register, let it handle the return
 .)
 
-_ESC	.(		; ESC			00				- escape back into regular assembler
+_ESC	.(		; ESC			00				- escape back into regular 6502
 	PLA		; discard the COMMON _1 return address
 	PLA
 	JSR _RES	; restore the registers

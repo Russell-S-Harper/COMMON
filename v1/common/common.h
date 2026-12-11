@@ -37,7 +37,7 @@
 ; DIV r pq		dr pq		Rr <- Rp / Rq	- division
 ; MOD r pq		er pq		Rr <- Rp % Rq	- modulus
 ; EXT z	...		fz ...				- system and user defined functions
-; ESC			00				- escape back into regular assembler
+; ESC			00				- escape back into regular 6502
 ; RTN			01				- return from subroutine
 ; BRS xxyy		02 yy xx	PC <- PC + xxyy	- branch to subroutine
 ; BRI xxyy		03 yy xx	PC <- PC + xxyy	- branch invariably
