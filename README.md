@@ -45,11 +45,11 @@ Coming next: graphics and sound.
 
 ## v1
 
-This was a first attempt done using 6502 assembler. I admit these mistakes:
+This was a first attempt done using 6502 assembly. I admit these mistakes:
 
 - using base two for the representation, even though 10 bits are close to 1000 for the decimal portion, using true decimal would be better
-- concentrating on 6502, even though I enjoyed the mental exercise of coding in 6502 assembler and using `re2c`, `flex` & `bison`, I should have written it in C to be portable to other platforms
-- by focusing on 6502 assembler, some things are very difficult, like creating the system functions, or increasing the size of the stack
+- concentrating on 6502, even though I enjoyed the mental exercise of coding in 6502 assembly and using `re2c`, `flex` & `bison`, I should have written it in C to be portable to other platforms
+- by focusing on 6502 assembly, some things are very difficult, like creating the system functions, or increasing the size of the stack
 - trying to pretend to build an entire system from scratch!
 
 v1 is kept in `v1/` for reference.
