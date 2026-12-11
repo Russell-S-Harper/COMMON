@@ -23,9 +23,9 @@ A rewrite of v1 in portable C. Like v1, it is a small interpreted byte-code lang
     bin/cmn [-t] [-l log] [-d data] [-j list] job ...   # -t traces registers to stderr
     tests/run.sh tests/demo.cmn             # run selected tests
 
-The cc65 targets use `CC65_HOME`, which defaults to `~/Workspace/tools/cc65` and must hold `bin/`, `include/`, `lib/` and `cfg/`. Override it with `make cx16 CC65_HOME=/opt/cc65`. Only the interpreter is built for 6502 targets: compile programs with `bin/cmnc` on the host and copy the `.cbc` files over, since byte code is portable. Build with `-DCMN_NO_CLOCK` for a target without a clock. Log timestamps are then `0000-00-00T00:00:00Z`.
+The cc65 targets use `CC65_HOME`, which defaults to `~/Workspace/tools/cc65` and must hold `bin/`, `include/`, `lib/` and `cfg/`. Override it with `make cx16 CC65_HOME=/opt/cc65`. Only the interpreter is built for 6502 targets: compile programs with `bin/cmnc` on the host and copy the `.cbc` files over, since byte code is portable. Build with `-DCMN_NO_CLOCK` for a target without a clock. Log timestamps are then `0000-00-00T00:00:00`.
 
-On the X16, run `RUN:REM PROG.CBC` (or `RUN:REM -J JOBS.LST`, see [Jobs](#jobs)) after `LOAD "CMN.PRG"`. Load `CMN.PRG` again before each run: like any cc65 program, it can't be run a second time without loading it. Options may be typed in upper case (`-T`). The screen is switched to ISO mode, so it shows ASCII as is. Log timestamps come from the X16's clock, which has no time zone, so they are UTC only if that clock is set to UTC. In the emulator, `-rtc` sets it from the host's local time.
+On the X16, run `RUN:REM PROG.CBC` (or `RUN:REM -J JOBS.LST`, see [Jobs](#jobs)) after `LOAD "CMN.PRG"`. Load `CMN.PRG` again before each run: like any cc65 program, it can't be run a second time without loading it. Options may be typed in upper case (`-T`). The screen is switched to ISO mode, so it shows ASCII as is. Log timestamps come from the X16's clock, which has no time zone: set it to the local time you want in the log. In the emulator, `-rtc` sets it from the host's local time.
 
 `make testx16` needs the X16 emulator with VIA2 socket support (x16-emulator PR #376). `X16EMU` names its directory, by default `~/Workspace/tools/x16-emulator`. `tests/x16/run.py` compiles each test, starts the emulator with no window or sound, plays the host side of the VIA2 conversation, and shuts the emulator down. Its directives are:
 - `#DevExpect line` (a message the X16 sends), `#DevSend line` (a line sent back) and `#DevPause seconds`, taken in source order
@@ -155,7 +155,7 @@ EXT(S0, 'DAT \eD0 \eD1')                     ; from the data file
 
 ```
 EXT(S1, 'CON Total: \e,12.2D0 \eC1\n')   ; to the console
-EXT(S1, 'LOG total \e,.2D0')             ; 2026-12-07T21:15:04Z total 1,265.00
+EXT(S1, 'LOG total \e,.2D0')             ; 2026-12-07T21:15:04 total 1,265.00
 ```
 
 | Operation | Writes to |
@@ -163,7 +163,7 @@ EXT(S1, 'LOG total \e,.2D0')             ; 2026-12-07T21:15:04Z total 1,265.00
 | `CON text` | The console |
 | `DEV name text` | One message to a device: the text, then a 0 byte |
 | `SHR tag [\eDn ...]` | Leave the registers' values in the shared area under the tag. See [Sharing](#sharing). |
-| `LOG text` | One entry in the log file, `common.log` unless `cmn -l` sets another. Each entry is a UTC timestamp (ISO 8601, to the second), a space, the text and a newline. The file is opened on first use and appended to, and each entry is flushed. |
+| `LOG text` | One entry in the log file, `common.log` unless `cmn -l` sets another. Each entry is a local timestamp (ISO 8601, to the second, with no time zone), a space, the text and a newline. The file is opened on first use and appended to, and each entry is flushed. |
 
 A log entry is always a single line. The compiler rejects `\n` and `\r` in `LOG` text, and `\eC` prints U+FFFD for them. A log file that can't be opened is a run-time error.
 
@@ -255,7 +255,7 @@ EXT(S0, 'SHR STAGE-1.DONE')              ; U if it isn't there
 
 ### Slots
 
-`S0`–`S15` are functions 0–15. `S4`–`S8` and `S10`–`S15` are free, kept for categories such as graphics and sound. `EXT` of a slot with no function is a compile error. A host installs functions in `vm->fn[]`, and `cmn_system()` installs the standard ones. In the byte code, `EXT` is `fz`, where `z` is the slot.
+`S0`–`S9` are functions 0–9. `S4`–`S8` are free, kept for categories such as graphics and sound. `EXT` of a slot with no function is a compile error. A host installs functions in `vm->fn[]`, and `cmn_system()` installs the standard ones. In the byte code, `EXT` is `fz`, where `z` is the slot.
 
 ## BASIC
 

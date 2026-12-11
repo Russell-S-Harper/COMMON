@@ -175,7 +175,7 @@ int main(int argc, char **argv)
 	long i, n = 2000000;
 	int32_t a, b, r, er, back;
 	int64_t sum, p;
-	int s, es;
+	int s, es, rs;
 	char buf[CMN_FORMAT_LEN];
 	const char *cp;
 
@@ -219,7 +219,7 @@ int main(int argc, char **argv)
 
 		for (es = 0; es < 16; ++es) {
 			s = cmn_round(a, es % 4, es / 4, &r);
-			int rs = ref_round(a, es % 4, es / 4, &er);
+			rs = ref_round(a, es % 4, es / 4, &er);
 			check("round", a, es, s, r, rs, er);
 		}
 		s = cmn_sqrt(a, &r);
