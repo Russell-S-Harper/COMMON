@@ -41,6 +41,13 @@
 		\eBn	Rn as Commodore BASIC V2 prints a number: a space or
 			'-', no trailing zeros, no 0 before the point, 5E-03 for
 			values below .01, then a space
+		\eTn	to the console only: spaces up to column int(Rn), as
+			BASIC's TAB(; none if the column is already past it
+		\eZn	to the console only: spaces up to the next multiple
+			of int(Rn) columns, at least one, as BASIC's comma
+			with Rn = 10. The console's column counts characters
+			since the last newline, carriage return or line read
+			from the console, by any job, since they share it.
 		\e[width]Cn  the character with Unicode code point int(Rn),
 			in UTF-8, right aligned in width. Control characters
 			other than tab, newline and carriage return, surrogates,
@@ -77,6 +84,12 @@
 		CEIL[.p] \eRr \eRa	round toward plus infinity
 		ROUND[.p] \eRr \eRa	round to nearest, halfway cases to even
 		FRAC \eRr \eRa		fractional part, Ra - INT(Ra)
+		RND \eRr \eRa		a pseudo-random number from 0 to .999,
+					as BASIC's RND: Ra > 0 gives the next,
+					Ra < 0 seeds from Ra and gives the first,
+					Ra = 0 gives one from two more draws.
+					Each job has its own sequence, the same
+					from one run to the next.
 
 	S3	data cells: an operation name, then three \eRn references.
 		Indices and counts are int() of the register. A range must lie
@@ -118,6 +131,10 @@
 
 static const char *log_name = "common.log", *data_name = "common.dat";
 static FILE *log_file, *data_file;
+
+/* The console's column, for \eT and \eZ: characters since the last
+   newline or carriage return, not counting UTF-8 continuation bytes */
+static uint16_t column;
 
 void cmn_files(const char *log, const char *data)
 {
@@ -402,6 +419,8 @@ static int read_file(CMN_VM *vm, const char *s, int data)
 		return CMN_E_IO;
 	}
 	clear_flags(vm);
+	if (!data)
+		column = 0;	/* the line typed ends with a newline */
 	if ((st = read_line(in, &after_cr[data], line, &over)) < 0)
 		return CMN_E_IO;
 	if (!st) {
@@ -694,15 +713,44 @@ static int put(const char *p, size_t n)
 			if (*p == '\n' && (sink == stdout || sink == stderr)) {
 				if (putc('\r', sink) == EOF)
 					return CMN_E_IO;
+				if (sink == stdout)
+					column = 0;
 				continue;
 			}
 #endif
 			if (putc(*p, sink) == EOF)
 				return CMN_E_IO;
+			if (sink == stdout) {
+				if (*p == '\n' || *p == '\r')
+					column = 0;
+				else if (((uint8_t)*p & 0xC0) != 0x80)
+					++column;
+			}
 		} else if ((st = sink_device->put((uint8_t)*p)) != 0) {
 			return st;
 		}
 	}
+	return CMN_CONTINUE;
+}
+
+/* Spaces up to column int(v) of the console, or with zone to the next
+   multiple of int(v) columns, at least one. Columns stop at 255, as in
+   BASIC's TAB(. */
+static int tab(int32_t v, int zone)
+{
+	uint16_t to;
+	int st;
+
+	/* the invalid value is negative too; below 255, v / 8 fits 16 bits */
+	to = v < 0 ? 0 : v >= 255 * CMN_SCALE ? 255 : (uint16_t)((uint16_t)((uint32_t)v >> 3) / 125);
+	if (zone) {
+		if (!to)
+			return CMN_CONTINUE;
+		to = (uint16_t)(column + to - column % to);
+	}
+	while (column < to)
+		if ((st = put(" ", 1)) != 0)
+			return st;
 	return CMN_CONTINUE;
 }
 
@@ -746,6 +794,16 @@ static int print(CMN_VM *vm, const char *s, FILE *f, const DEVICE *d, int one_li
 			len = utf8(vm->r[ref.reg], buf, one_line);
 			/* one character, however many bytes */
 			if ((st = pad(1, ref.width)) != 0 || (st = put(buf, len)) != 0)
+				return st;
+			continue;
+		}
+		if (ref.letter == 'T' || ref.letter == 'Z') {
+			/* a column of the console, which only it keeps */
+			if (f != stdout || ref.comma || ref.width || ref.places != CMN_NO_PLACES)
+				return CMN_E_BAD_FORMAT;
+			if (!vm)
+				continue;
+			if ((st = tab(vm->r[ref.reg], ref.letter == 'Z')) != 0)
 				return st;
 			continue;
 		}
@@ -912,10 +970,49 @@ static int operation(const char *s, const OPERATION *table, const OPERATION **op
 
 #define OP_SQRT		-1
 #define OP_FRAC		-2
+#define OP_RND		-3
+
+/*
+	RND: a 16-bit xorshift (7, 9, 8), whose states run through every value
+	but 0, so 0 marks a job that hasn't drawn yet; 16 bits keep it small
+	and quick on a 6502. A draw of 65000 or more is drawn again, so the
+	remainder below 1000 has no bias.
+*/
+#define RND_START	0x5EEDU
+
+static uint16_t draw(CMN_VM *vm)
+{
+	uint16_t x = vm->seed ? vm->seed : RND_START;
+
+	do {
+		x ^= (uint16_t)(x << 7);
+		x ^= (uint16_t)(x >> 9);
+		x ^= (uint16_t)(x << 8);
+	} while (x >= 65000U);
+	vm->seed = x;
+	return (uint16_t)(x % 1000);
+}
+
+static int32_t rnd(CMN_VM *vm, int32_t v)
+{
+	uint16_t r;
+
+	if (v < 0) {
+		/* the same negative argument always starts the same sequence */
+		vm->seed = (uint16_t)((uint16_t)v ^ RND_START);
+		if (!vm->seed)
+			vm->seed = RND_START;
+	}
+	r = draw(vm);
+	if (!v)
+		r = (uint16_t)((r ^ draw(vm)) % 1000);
+	return r;
+}
 
 static const OPERATION math_operations[] = {
 	{"SQRT", 0, 2, OP_SQRT},
 	{"FRAC", 0, 2, OP_FRAC},
+	{"RND", 0, 2, OP_RND},
 	{"INT", 1, 2, ROUND_TRUNC},
 	{"FLOOR", 1, 2, ROUND_FLOOR},
 	{"CEIL", 1, 2, ROUND_CEIL},
@@ -939,6 +1036,7 @@ static int math(CMN_VM *vm, const char *s)
 	switch (op->code) {
 		case OP_SQRT: st = cmn_sqrt(v, &vm->r[regs[0]]); break;
 		case OP_FRAC: st = cmn_mod(v, CMN_SCALE, &vm->r[regs[0]]); break;
+		case OP_RND: vm->r[regs[0]] = rnd(vm, v); st = NUM_OK; break;
 		default: st = cmn_round(v, places, op->code, &vm->r[regs[0]]); break;
 	}
 	clear_flags(vm);

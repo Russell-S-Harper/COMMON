@@ -610,7 +610,7 @@ static NODE *primary(void)
 	}
 	if (t == '"')
 		fail("strings in expressions are not supported: COMMON's strings are read-only");
-	if (t == K_SQR || t == K_INT || t == K_ABS || t == K_SGN) {
+	if (t == K_SQR || t == K_INT || t == K_ABS || t == K_SGN || t == K_RND) {
 		fn = t;
 		++pos;
 		expect('(');
@@ -977,6 +977,9 @@ static void value(const NODE *n, int d)
 		case K_INT:
 			emit("\tEXT(S2, 'FLOOR \\eR%d \\eR%d')\n", d, d);
 			return;
+		case K_RND:
+			emit("\tEXT(S2, 'RND \\eR%d \\eR%d')\n", d, d);
+			return;
 		case K_ABS:
 			check_register(d + 1);
 			l1 = new_label();
@@ -1211,21 +1214,16 @@ static void statement(int next_label);
 static void print_statement(void)
 {
 	char text[MAX_TEXT];
-	int k = 0, newline = 1, t, n, i;
+	int k = 0, newline = 1, n, i;
 	NODE *e;
 
 	text[0] = '\0';
 	while (!end_of_statement()) {
-		t = peek();
 		newline = 1;
 		if (accept(';')) {
 			newline = 0;
 			continue;
 		}
-		if (t == ',')
-			fail("PRINT with ',' (tab zones) is not supported: use ';'");
-		if (t == K_TAB)
-			fail("TAB( is not supported: use SPC(");
 		if (accept('"')) {
 			for (n = pos; pos < ntok && tok[pos] != '"'; ++pos)
 				;
@@ -1246,12 +1244,33 @@ static void print_statement(void)
 				fail("SPC( needs a whole number constant from 0 to 255");
 			for (i = 0; i < e->value / CMN_SCALE; ++i)
 				quote(text, sizeof(text), " ", 1);
+			/* as in BASIC V2, a PRINT ending with SPC(, TAB( or ',' does
+			   not end the line */
+			newline = 0;
 			continue;
 		}
 		if (k == REGISTERS - 4) {
 			emit("\tEXT(S1, 'CON %s')\n", text);
 			text[0] = '\0';
 			k = 0;
+		}
+		if (accept(',')) {
+			/* the next tab zone of 10 columns */
+			emit("\tSET(R%d, 10)\n", k);
+			sprintf(text + strlen(text), "\\eZ%d", k++);
+			newline = 0;
+			continue;
+		}
+		if (accept(K_TAB)) {
+			/* TAB( takes INT() of its argument, from 0 to 255 */
+			value(expression(), k);
+			expect(')');
+			used_illegal = 1;
+			emit("\tEXT(S2, 'FLOOR \\eR%d \\eR%d')\n\tTST(R%d)\n\tBRN(_ILLQUAN)\n", k, k, k);
+			emit("\tSET(R%d, 255)\n\tCMR(R%d, R%d)\n\tBRG(_ILLQUAN)\n", k + 1, k, k + 1);
+			sprintf(text + strlen(text), "\\eT%d", k++);
+			newline = 0;
+			continue;
 		}
 		if (accept(K_CHR)) {
 			expect('(');
