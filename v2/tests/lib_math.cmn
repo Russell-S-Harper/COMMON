@@ -1,0 +1,159 @@
+; The math library: SIN, COS, TAN, ATN, EXP and LOG from lib/, through INC.
+; Expected values are the exact ones rounded to three places.
+RCD(MAIN)
+	SET(R1, 1)			; R1-R9 must be kept
+	SET(R2, 2)
+	SET(R3, 3)
+	SET(R4, 4)
+	SET(R5, 5)
+	SET(R6, 6)
+	SET(R7, 7)
+	SET(R8, 8)
+	SET(R9, 9)
+	SET(R0, 0)
+	BRS(SIN)
+	EXT(S1, 'CON \eD0\n')		; #Expect 0.000
+	SET(R0, 0.5)
+	BRS(SIN)
+	EXT(S1, 'CON \eD0\n')		; #Expect 0.479
+	SET(R0, -0.5)
+	BRS(SIN)
+	EXT(S1, 'CON \eD0\n')		; #Expect -0.479
+	SET(R0, 1.571)
+	BRS(SIN)
+	EXT(S1, 'CON \eD0\n')		; #Expect 1.000
+	SET(R0, 3.142)
+	BRS(SIN)
+	EXT(S1, 'CON \eD0\n')		; #Expect 0.000
+	SET(R0, -100)
+	BRS(SIN)
+	EXT(S1, 'CON \eD0\n')		; #Expect 0.506
+	SET(R0, 1000000)
+	BRS(SIN)
+	EXT(S1, 'CON \eD0\n')		; #Expect -0.350
+	SET(R0, -2147483.647)
+	BRS(SIN)
+	EXT(S1, 'CON \eD0\n')		; #Expect 0.761
+	SET(R0, 0)
+	BRS(COS)
+	EXT(S1, 'CON \eD0\n')		; #Expect 1.000
+	SET(R0, -1)
+	BRS(COS)
+	EXT(S1, 'CON \eD0\n')		; #Expect 0.540
+	SET(R0, 3.142)
+	BRS(COS)
+	EXT(S1, 'CON \eD0\n')		; #Expect -1.000
+	SET(R0, 2000)
+	BRS(COS)
+	EXT(S1, 'CON \eD0\n')		; #Expect -0.367
+	SET(R0, 123456.789)
+	BRS(COS)
+	EXT(S1, 'CON \eD0\n')		; #Expect 0.052
+	SET(R0, 0.785)
+	BRS(TAN)
+	EXT(S1, 'CON \eD0\n')		; #Expect 0.999
+	SET(R0, -1)
+	BRS(TAN)
+	EXT(S1, 'CON \eD0\n')		; #Expect -1.557
+	SET(R0, 1.5)
+	BRS(TAN)
+	EXT(S1, 'CON \eD0\n')		; #Expect 14.101
+	SET(R0, 4)
+	BRS(TAN)
+	EXT(S1, 'CON \eD0\n')		; #Expect 1.158
+	SET(R0, 0)
+	BRS(ATN)
+	EXT(S1, 'CON \eD0\n')		; #Expect 0.000
+	SET(R0, 1)
+	BRS(ATN)
+	EXT(S1, 'CON \eD0\n')		; #Expect 0.785
+	SET(R0, -0.5)
+	BRS(ATN)
+	EXT(S1, 'CON \eD0\n')		; #Expect -0.464
+	SET(R0, 0.414)
+	BRS(ATN)
+	EXT(S1, 'CON \eD0\n')		; #Expect 0.393
+	SET(R0, 3)
+	BRS(ATN)
+	EXT(S1, 'CON \eD0\n')		; #Expect 1.249
+	SET(R0, -1000)
+	BRS(ATN)
+	EXT(S1, 'CON \eD0\n')		; #Expect -1.570
+	SET(R0, 2147483.647)
+	BRS(ATN)
+	EXT(S1, 'CON \eD0\n')		; #Expect 1.571
+	SET(R0, 0)
+	BRS(EXP)
+	EXT(S1, 'CON \eD0\n')		; #Expect 1.000
+	SET(R0, 1)
+	BRS(EXP)
+	EXT(S1, 'CON \eD0\n')		; #Expect 2.718
+	SET(R0, -1)
+	BRS(EXP)
+	EXT(S1, 'CON \eD0\n')		; #Expect 0.368
+	SET(R0, 0.693)
+	BRS(EXP)
+	EXT(S1, 'CON \eD0\n')		; #Expect 2.000
+	SET(R0, 5.5)
+	BRS(EXP)
+	EXT(S1, 'CON \eD0\n')		; #Expect 244.692
+	SET(R0, -7.5)
+	BRS(EXP)
+	EXT(S1, 'CON \eD0\n')		; #Expect 0.001
+	SET(R0, 1)
+	BRS(LOG)
+	EXT(S1, 'CON \eD0\n')		; #Expect 0.000
+	SET(R0, 0.001)
+	BRS(LOG)
+	EXT(S1, 'CON \eD0\n')		; #Expect -6.908
+	SET(R0, 2)
+	BRS(LOG)
+	EXT(S1, 'CON \eD0\n')		; #Expect 0.693
+	SET(R0, 10)
+	BRS(LOG)
+	EXT(S1, 'CON \eD0\n')		; #Expect 2.303
+	SET(R0, 0.5)
+	BRS(LOG)
+	EXT(S1, 'CON \eD0\n')		; #Expect -0.693
+	SET(R0, 3000)
+	BRS(LOG)
+	EXT(S1, 'CON \eD0\n')		; #Expect 8.006
+	SET(R0, 2147483.647)
+	BRS(LOG)
+	EXT(S1, 'CON \eD0\n')		; #Expect 14.580
+	EXT(S1, 'CON \e.0D1 \e.0D2 \e.0D3 \e.0D4 \e.0D5 \e.0D6 \e.0D7 \e.0D8 \e.0D9\n')	; #Expect 1 2 3 4 5 6 7 8 9
+	SET(R0, 12)			; e^12 is 162754.791, to seven digits
+	BRS(EXP)
+	EXT(S1, 'CON \e.0D0\n')		; #Expect 162755
+	SET(R0, 14.58)			; too large: O and invalid
+	BRS(EXP)
+	BRO(_1)
+	EXT(S1, 'CON no O\n')
+_1	EXT(S1, 'CON \eD0\n')		; #Expect ?
+	SET(R0, -8.5)			; too small: U and 0
+	BRS(EXP)
+	BRU(_2)
+	EXT(S1, 'CON no U\n')
+_2	EXT(S1, 'CON \eD0\n')		; #Expect 0.000
+	SET(R0, 0)			; LOG of zero or less: O and invalid
+	BRS(LOG)
+	BRO(_3)
+	EXT(S1, 'CON no O\n')
+_3	EXT(S1, 'CON \eD0\n')		; #Expect ?
+	SET(R0, -1)
+	BRS(LOG)
+	BRO(_4)
+	EXT(S1, 'CON no O\n')
+_4	EXT(S1, 'CON \eD0\n')		; #Expect ?
+	SET(R0, 1)			; a result clears O
+	BRS(LOG)
+	BRO(_5)
+	EXT(S1, 'CON ok\n')		; #Expect ok
+_5	ESC
+END(MAIN)
+
+INC('sin.cmn')
+INC('atn.cmn')
+INC('exp.cmn')
+INC('log.cmn')
+INC('sin.cmn')			; a file is read once

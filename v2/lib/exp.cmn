@@ -1,0 +1,108 @@
+; exp.cmn: EXP, e to the power of x, for COMMON programs
+;
+;	INC('exp.cmn')			; after the program's first RCD block
+;	SET(R0, 1)
+;	BRS(EXP)			; R0 <- exp(R0), 2.718
+;
+; The argument and the result are in R0, and R1-R9 are kept. Work is
+; done in thousandths, so 785.398 stands for .785398 and the steps keep six
+; decimal places. The polynomials are minimax fits for the reduced range,
+; with errors below .000001.
+;
+; Above 14.579 the result is too large: O is set and R0 is invalid. Below
+; -8 it is 0, with U set. Results are within .001 of the exact value up
+; to about x = 7, and to seven significant digits beyond.
+
+RCD(_EXP)
+BGN(EXP)
+	PSH(R1)
+	PSH(R2)
+	PSH(R3)
+	PSH(R4)
+	PSH(R5)
+	PSH(R6)
+	SET(R1, 14.579)
+	CMR(R0, R1)
+	BRG(_INVALID)
+	SET(R1, -8)
+	CMR(R0, R1)
+	BRL(_ZERO)
+	SET(R5, 1000)
+	MUL(R0, R0, R5)
+	SET(R1, 693.147)		; ln 2 is .693147181
+	MOD(R3, R0, R1)			; x = r + k ln 2, r from 0 to ln 2
+	SUB(R2, R0, R3)
+	SET(R4, 693)
+	DIV(R2, R2, R4)			; k, and a little more
+	SET(R4, 1)
+	MOD(R4, R2, R4)
+	SUB(R2, R2, R4)
+	SET(R4, 0.181)
+	MUL(R4, R2, R4)
+	DIV(R4, R4, R5)
+	SUB(R3, R3, R4)
+	TST(R3)
+	BRP(_1)
+	BRZ(_1)
+	ADD(R3, R3, R1)
+	DCR(R2)
+_1
+	SET(R4, 11.853)
+	MUL(R4, R4, R3)
+	DIV(R4, R4, R5)
+	SET(R0, 38.741)
+	ADD(R4, R4, R0)
+	MUL(R4, R4, R3)
+	DIV(R4, R4, R5)
+	SET(R0, 167.754)
+	ADD(R4, R4, R0)
+	MUL(R4, R4, R3)
+	DIV(R4, R4, R5)
+	SET(R0, 499.819)
+	ADD(R4, R4, R0)
+	MUL(R4, R4, R3)
+	DIV(R4, R4, R5)
+	SET(R0, 1000.011)
+	ADD(R4, R4, R0)
+	MUL(R4, R4, R3)
+	DIV(R4, R4, R5)
+	ADD(R4, R4, R5)
+	SET(R1, 1)			; e^x = e^r 2^k
+	TST(R2)
+	BRN(_4)
+	SET(R0, 1)			; e^r = R4 + R0 / 1000
+	MOD(R0, R4, R0)
+	SUB(R4, R4, R0)
+	DIV(R4, R4, R5)
+_2	TST(R2)
+	BRZ(_3)
+	ADD(R4, R4, R4)
+	ADD(R0, R0, R0)
+	DCR(R2)
+	BRI(_2)
+_3	DIV(R0, R0, R5)
+	ADD(R0, R4, R0)
+	BRI(_RETURN)
+_4	ADD(R1, R1, R1)
+	INR(R2)
+	TST(R2)
+	BRN(_4)
+	DIV(R4, R4, R1)
+	DIV(R0, R4, R5)
+	BRI(_RETURN)
+_ZERO	SET(R0, 0.001)
+	MUL(R0, R0, R0)			; U, and 0
+	BRI(_RETURN)
+_INVALID
+	SET(R0, 2147483.647)
+	MUL(R0, R0, R0)			; O, and the invalid value
+_RETURN
+	POP(R6)
+	POP(R5)
+	POP(R4)
+	POP(R3)
+	POP(R2)
+	POP(R1)
+	RTN
+END(EXP)
+END(_EXP)

@@ -1,0 +1,9 @@
+10 REM SIN, COS, TAN, ATN, LOG AND EXP, FROM THE LIBRARY IN LIB/
+20 PRINT "R";SIN(1);COS(1);TAN(1);".":REM #Expect R .841  .54  1.557 .
+30 PRINT "R";ATN(1);LOG(10);EXP(1);".":REM #Expect R .785  2.303  2.718 .
+40 A=2:B=3:PRINT "R";A+SIN(A*B)+B*LOG(EXP(B));".":REM #Expect R 10.721 .
+50 PRINT "R";(1+(2+(3+SIN(.5))));".":REM #Expect R 6.479 .
+60 DEF FNC(X)=COS(X)*2:PRINT "R";FNC(-1);".":REM #Expect R 1.08 .
+70 PRINT "R";SIN(π/6);".":REM #Expect R .5 .
+80 PRINT "R";EXP(-1);ATN(-3);".":REM #Expect R .368 -1.249 .
+90 PRINT "R";LOG(0);".":REM #ExpectAbort ?ILLEGAL QUANTITY ERROR

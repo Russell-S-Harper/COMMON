@@ -1,0 +1,30 @@
+; The math library on the Commander X16: SIN, COS, TAN, ATN, EXP and LOG,
+; read in with INC. Expected values are the exact ones rounded to three
+; places.
+
+RCD(T)
+	SET(R0, 0.5)
+	BRS(SIN)
+	EXT(S1, 'DEV VIA2 \eD0')			; #DevExpect 0.479
+	SET(R0, -1)
+	BRS(COS)
+	EXT(S1, 'DEV VIA2 \eD0')			; #DevExpect 0.540
+	SET(R0, 1.5)
+	BRS(TAN)
+	EXT(S1, 'DEV VIA2 \eD0')			; #DevExpect 14.101
+	SET(R0, 3)
+	BRS(ATN)
+	EXT(S1, 'DEV VIA2 \eD0')			; #DevExpect 1.249
+	SET(R0, 5.5)
+	BRS(EXP)
+	EXT(S1, 'DEV VIA2 \eD0')			; #DevExpect 244.692
+	SET(R0, 3000)
+	BRS(LOG)
+	EXT(S1, 'DEV VIA2 \eD0')			; #DevExpect 8.006
+	ESC
+END(T)
+
+INC('sin.cmn')
+INC('atn.cmn')
+INC('exp.cmn')
+INC('log.cmn')

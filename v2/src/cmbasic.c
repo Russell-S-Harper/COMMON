@@ -14,7 +14,9 @@
 	LET, PRINT (?), INPUT, IF THEN/GOTO, GOTO, GO TO, GOSUB, RETURN, ON
 	GOTO/GOSUB, FOR TO STEP, NEXT, DIM, READ, DATA, RESTORE, REM, END,
 	STOP; + - * / ^ (to a whole number constant or .5), comparisons, AND,
-	OR and NOT on comparisons; SQR, INT, ABS, SGN; CHR$ and SPC in PRINT.
+	OR and NOT on comparisons; SQR, INT, ABS, SGN, RND; SIN, COS, TAN,
+	ATN, LOG and EXP through the COMMON library in ../lib, which the
+	output includes with INC; CHR$, SPC and TAB in PRINT.
 
 	Not translated, by design: string variables (strings are read-only),
 	and PEEK, POKE, SYS, USR and WAIT (they reach memory outside the data
@@ -146,6 +148,11 @@ static FOR_LOOP loops[MAX_FOR];
 static char limit_cell[MAX_FOR_IDS + 1], step_cell[MAX_FOR_IDS + 1];
 static int nloops, for_ids, labels;
 static int used_read, used_badsub, used_shrbad, used_illegal;
+
+/* The library file for each of LOG, EXP, COS, SIN, TAN and ATN, and
+   whether it is needed */
+static const char *const library[] = {"log", "exp", "sin", "sin", "sin", "atn"};
+static int used_library[6];
 static char *out;
 static size_t out_len, out_cap;
 
@@ -610,7 +617,8 @@ static NODE *primary(void)
 	}
 	if (t == '"')
 		fail("strings in expressions are not supported: COMMON's strings are read-only");
-	if (t == K_SQR || t == K_INT || t == K_ABS || t == K_SGN || t == K_RND) {
+	if (t == K_SQR || t == K_INT || t == K_ABS || t == K_SGN || t == K_RND
+			|| (t >= K_LOG && t <= K_ATN)) {
 		fn = t;
 		++pos;
 		expect('(');
@@ -979,6 +987,20 @@ static void value(const NODE *n, int d)
 			return;
 		case K_RND:
 			emit("\tEXT(S2, 'RND \\eR%d \\eR%d')\n", d, d);
+			return;
+		case K_LOG: case K_EXP: case K_COS: case K_SIN: case K_TAN: case K_ATN:
+			/* the library takes and gives R0, and keeps R1-R9 */
+			used_library[n->op - K_LOG] = 1;
+			if (d)
+				emit("\tPSH(R0)\n\tCPR(R0, R%d)\n", d);
+			emit("\tBRS(%s)\n", token_name(n->op));
+			if (d)
+				emit("\tCPR(R%d, R0)\n\tPOP(R0)\n", d);
+			if (n->op == K_LOG) {
+				/* zero or negative, as in BASIC V2 */
+				emit("\tBRO(_ILLQUAN)\n");
+				used_illegal = 1;
+			}
 			return;
 		case K_ABS:
 			check_register(d + 1);
@@ -1967,6 +1989,10 @@ int main(int argc, char **argv)
 		emit("_READ1\n\tLDI(R1, R0)\n\tINR(R0)\n\tSVD(R0, DATAPTR)\n\tRTN\n");
 	}
 	emit("END(BASIC)\n");
+	/* each file once: COS, SIN and TAN share one */
+	for (i = 0; i < 6; ++i)
+		if (used_library[i] && !(i > 2 && i < 5 && (used_library[2] || (i == 4 && used_library[3]))))
+			emit("INC('%s.cmn')\n", library[i]);
 
 	if (errors) {
 		fprintf(stderr, "%d error%s\n", errors, errors == 1 ? "" : "s");

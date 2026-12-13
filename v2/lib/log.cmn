@@ -1,0 +1,94 @@
+; log.cmn: LOG, the natural logarithm, for COMMON programs
+;
+;	INC('log.cmn')			; after the program's first RCD block
+;	SET(R0, 10)
+;	BRS(LOG)			; R0 <- log(R0), 2.303
+;
+; The argument and the result are in R0, and R1-R9 are kept. Work is
+; done in thousandths, so 785.398 stands for .785398 and the steps keep six
+; decimal places. The polynomials are minimax fits for the reduced range,
+; with errors below .000001.
+;
+; For zero or a negative number, O is set and R0 is invalid. Results are
+; within .001 of the exact value.
+
+RCD(_LOG)
+BGN(LOG)
+	PSH(R1)
+	PSH(R2)
+	PSH(R3)
+	PSH(R4)
+	PSH(R5)
+	PSH(R6)
+	TST(R0)
+	BRP(_1)
+	SET(R0, 2147483.647)
+	MUL(R0, R0, R0)			; O, and the invalid value
+	BRI(_RETURN)
+_1	SET(R5, 1000)
+	SET(R6, 0)
+	SET(R1, 2147.483)
+	CMR(R0, R1)
+	BRG(_2)
+	MUL(R0, R0, R5)
+	BRI(_3)
+_2	SET(R6, 6907.755)		; too large to multiply: add ln 1000
+_3	SET(R2, 0)			; x = m 2^e, m from 1/sqrt 2 to sqrt 2
+	SET(R1, 22627.417)		; 16 sqrt 2
+	SET(R3, 16)
+_4	CMR(R0, R1)
+	BRL(_5)
+	DIV(R0, R0, R3)
+	SET(R4, 4)
+	ADD(R2, R2, R4)
+	BRI(_4)
+_5	SET(R1, 1414.214)
+	SET(R3, 2)
+_6	CMR(R0, R1)
+	BRL(_7)
+	DIV(R0, R0, R3)
+	INR(R2)
+	BRI(_6)
+_7	SET(R1, 707.107)
+_8	CMR(R0, R1)
+	BRG(_9)
+	BRE(_9)
+	ADD(R0, R0, R0)
+	DCR(R2)
+	BRI(_8)
+_9	SUB(R1, R0, R5)			; ln m = 2 atanh z, z = (m - 1)/(m + 1)
+	MUL(R1, R1, R5)
+	ADD(R0, R0, R5)
+	DIV(R0, R1, R0)
+	MUL(R1, R0, R0)
+	DIV(R1, R1, R5)			; z squared
+	SET(R4, 415.177)
+	MUL(R4, R4, R1)
+	DIV(R4, R4, R5)
+	SET(R3, 666.441)
+	ADD(R4, R4, R3)
+	MUL(R4, R4, R1)
+	DIV(R4, R4, R5)
+	SET(R3, 2000.001)
+	ADD(R4, R4, R3)
+	MUL(R4, R4, R0)			; 2 atanh z = z P(z^2)
+	DIV(R4, R4, R5)
+	SET(R3, 693.147)		; plus e ln 2, ln 2 is .693147181
+	MUL(R3, R2, R3)
+	ADD(R4, R4, R3)
+	SET(R3, 0.181)
+	MUL(R3, R2, R3)
+	DIV(R3, R3, R5)
+	ADD(R4, R4, R3)
+	ADD(R4, R4, R6)
+	DIV(R0, R4, R5)
+_RETURN
+	POP(R6)
+	POP(R5)
+	POP(R4)
+	POP(R3)
+	POP(R2)
+	POP(R1)
+	RTN
+END(LOG)
+END(_LOG)

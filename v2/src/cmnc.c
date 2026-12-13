@@ -1,9 +1,11 @@
 /*
 	cmnc: compile COMMON source to byte code.
 
-	usage: cmnc [-l] [-o out.cbc] in.cmn
+	usage: cmnc [-l] [-I dir]... [-o out.cbc] in.cmn
 
 	-l	print a listing (offsets, bytes, source) to stdout
+	-I	a directory to search for INC files, after the including
+		file's own; ../lib next to cmnc is searched last
 	-o	output file, default is the input name with .cbc
 
 	A two pass assembler: pass 1 assigns label values, pass 2 emits.
@@ -23,6 +25,8 @@
 #define MAX_NAME	64
 #define MAX_DEPTH	16
 #define MAX_SIZE	0xFFFFUL
+#define MAX_DIRS	8
+#define MAX_INC		8	/* INC nesting depth */
 
 /* Label kinds */
 enum { K_CODE, K_DATA, K_RESERVED, K_STRING, K_CONST };
@@ -39,7 +43,7 @@ typedef struct {
 	int scope;
 	int kind;
 	uint32_t value;
-	int line;	/* where it was defined */
+	int line;	/* where it was defined, counting lines across files */
 } LABEL;
 
 typedef struct {
@@ -76,8 +80,16 @@ static struct {
 } blocks[MAX_DEPTH];
 static int depth, next_scope, section;
 
-static int pass, errors, line_no;
+static int pass, errors, line_no, order;
 static const char *source;
+
+/* INC: directories to search, files read in this pass, and the file the
+   line just processed names */
+static const char *dirs[MAX_DIRS];
+static int ndirs, inc_depth;
+static char **included;
+static int nincluded, aincluded;
+static char *pending;
 
 static uint8_t *code;
 static uint32_t code_len;
@@ -201,7 +213,7 @@ static void define(const char *name, int kind, uint32_t value)
 	l->scope = scope;
 	l->kind = kind;
 	l->value = value;
-	l->line = line_no;
+	l->line = order;
 }
 
 /* Resolve a label of the wanted kind; 0 is returned during pass 1 for
@@ -361,7 +373,7 @@ static int32_t primary(void)
 	l = lookup(name);
 	if (l && l->kind == K_CONST) {
 		/* constants must be defined before they are used */
-		if (l->line >= line_no) {
+		if (l->line >= order) {
 			eerror("'%s' is used before its definition", name);
 			return 0;
 		}
@@ -716,6 +728,76 @@ static char *split(char *s, char **args, int *nargs)
 	return 0;
 }
 
+/* INC('file'): find the file, to be read once the INC line is done */
+static void include(const char *label, char **args, int nargs)
+{
+	const char *base = strrchr(source, '/');
+	size_t n, length;
+	char *path;
+	FILE *f;
+	int i;
+
+	if (*label) {
+		error("label '%s' is not allowed before INC", label);
+		return;
+	}
+	if (nargs != 1 || !quoted(args[0])) {
+		error("INC needs a file name in quotes");
+		return;
+	}
+	n = strlen(args[0]);
+	if (n < 3 || args[0][n - 1] != args[0][0] || strpbrk(args[0] + 1, "\\'\"") != args[0] + n - 1) {
+		error("INC needs a file name in quotes");
+		return;
+	}
+	if (depth) {
+		error("INC must not be inside a block");
+		return;
+	}
+	if (inc_depth == MAX_INC) {
+		error("INC nested too deeply");
+		return;
+	}
+	length = n - 2;
+	/* the including file's directory, then each -I directory */
+	for (i = -1; i < ndirs; ++i) {
+		if (args[0][1] == '/' && i >= 0)
+			break;
+		if (args[0][1] == '/') {
+			path = (char *)must_alloc(malloc(length + 1));
+			*path = '\0';
+		} else if (i < 0) {
+			n = base ? (size_t)(base - source) + 1 : 0;
+			path = (char *)must_alloc(malloc(n + length + 1));
+			memcpy(path, source, n);
+			path[n] = '\0';
+		} else {
+			path = (char *)must_alloc(malloc(strlen(dirs[i]) + length + 2));
+			strcpy(path, dirs[i]);
+			strcat(path, "/");
+		}
+		strncat(path, args[0] + 1, length);
+		if ((f = fopen(path, "r")) != 0) {
+			fclose(f);
+			/* a file is read once, however often it is included */
+			for (i = 0; i < nincluded; ++i)
+				if (!strcmp(included[i], path)) {
+					free(path);
+					return;
+				}
+			if (nincluded == aincluded) {
+				aincluded = aincluded ? aincluded * 2 : 8;
+				included = (char **)must_alloc(realloc(included, aincluded * sizeof(char *)));
+			}
+			included[nincluded++] = path;
+			pending = path;
+			return;
+		}
+		free(path);
+	}
+	error("cannot find %s", args[0]);
+}
+
 static void process(char *line)
 {
 	char label[MAX_NAME] = "", name[MAX_NAME] = "", *args[MAX_ARGS], *s = line;
@@ -778,6 +860,10 @@ static void process(char *line)
 		instruction(m, args, nargs);
 		return;
 	}
+	if (!strcmp(name, "INC")) {
+		include(label, args, nargs);
+		return;
+	}
 	if (strcmp(name, "RCD") && strcmp(name, "RDT") && strcmp(name, "BGN")
 			&& strcmp(name, "END") && strcmp(name, "DEF") && strcmp(name, "RES")
 			&& strcmp(name, "EQU")) {
@@ -809,20 +895,26 @@ static void list(const char *line, uint32_t c0, uint32_t d0, uint32_t s0)
 	printf("%-21s %s\n", prefix, line);
 }
 
-static void run_pass(FILE *in, int listing)
+/* Process a source file, and the files it includes in turn */
+static void read_source(const char *path, int listing)
 {
 	char line[MAX_LINE + 2], copy[MAX_LINE + 2];
+	const char *outer = source;
+	int outer_line = line_no;
 	uint32_t c0, d0, s0;
 	size_t n;
+	FILE *in = fopen(path, "r");
 
-	rewind(in);
-	line_no = depth = next_scope = 0;
-	section = S_NONE;
-	code_len = npreset = nreserved = pool_len = 0;
-	entry = -1;
-
+	if (!in) {
+		error("cannot read %s", path);
+		return;
+	}
+	source = path;
+	line_no = 0;
+	++inc_depth;
 	while (fgets(line, sizeof(line), in)) {
 		++line_no;
+		++order;
 		n = strlen(line);
 		if (n > MAX_LINE) {
 			error("line too long");
@@ -839,7 +931,41 @@ static void run_pass(FILE *in, int listing)
 		process(line);
 		if (listing)
 			list(copy, c0, d0, s0);
+		if (pending) {
+			path = pending;
+			pending = 0;
+			read_source(path, listing);
+		}
 	}
+	fclose(in);
+	/* back in the including file; the top file keeps its last line for
+	   the errors found at the end */
+	if (--inc_depth) {
+		source = outer;
+		line_no = outer_line;
+	}
+}
+
+static void run_pass(const char *path, int listing)
+{
+	int i;
+
+	line_no = order = depth = next_scope = 0;
+	section = S_NONE;
+	code_len = npreset = nreserved = pool_len = 0;
+	entry = -1;
+	for (i = 0; i < nincluded; ++i)
+		free(included[i]);
+	/* the top file counts as included, so it can't include itself */
+	if (!aincluded) {
+		aincluded = 8;
+		included = (char **)must_alloc(malloc(aincluded * sizeof(char *)));
+	}
+	included[0] = (char *)must_alloc(malloc(strlen(path) + 1));
+	strcpy(included[0], path);
+	nincluded = 1;
+
+	read_source(path, listing);
 
 	if (depth)
 		error("missing END(%s)", blocks[depth - 1].name);
@@ -894,7 +1020,7 @@ static int write_output(const char *name)
 int main(int argc, char **argv)
 {
 	const char *output = 0;
-	char *made = 0, *dot;
+	char *made = 0, *dot, *lib = 0;
 	int listing = 0, i;
 	uint32_t bytes;
 	FILE *in;
@@ -904,12 +1030,21 @@ int main(int argc, char **argv)
 			listing = 1;
 		else if (!strcmp(argv[i], "-o") && i + 2 < argc)
 			output = argv[++i];
+		else if (!strcmp(argv[i], "-I") && i + 2 < argc && ndirs < MAX_DIRS - 1)
+			dirs[ndirs++] = argv[++i];
 		else
 			break;
 	}
 	if (i != argc - 1 || argv[i][0] == '-') {
-		fprintf(stderr, "usage: %s [-l] [-o out.cbc] in.cmn\n", argv[0]);
+		fprintf(stderr, "usage: %s [-l] [-I dir]... [-o out.cbc] in.cmn\n", argv[0]);
 		return 1;
+	}
+	/* the library next to cmnc: bin/cmnc searches bin/../lib */
+	if ((dot = strrchr(argv[0], '/')) != 0) {
+		lib = (char *)must_alloc(malloc((size_t)(dot - argv[0]) + 8));
+		memcpy(lib, argv[0], (size_t)(dot - argv[0]) + 1);
+		strcpy(lib + (dot - argv[0]) + 1, "../lib");
+		dirs[ndirs++] = lib;
 	}
 	source = argv[i];
 	if (!output) {
@@ -927,18 +1062,18 @@ int main(int argc, char **argv)
 		fprintf(stderr, "%s: cannot read\n", source);
 		return 1;
 	}
+	fclose(in);
 	code = (uint8_t *)must_alloc(malloc(MAX_SIZE));
 
 	pass = 1;
-	run_pass(in, 0);
+	run_pass(source, 0);
 	if (!errors) {
 		preset_total = npreset;
 		reserved_total = nreserved;
 		preset = (int32_t *)must_alloc(malloc((npreset ? npreset : 1) * sizeof(int32_t)));
 		pass = 2;
-		run_pass(in, listing);
+		run_pass(source, listing);
 	}
-	fclose(in);
 
 	/* the program must fit in a job: see CMN_JOB_BYTES in opcodes.h */
 	if (!errors) {
@@ -959,5 +1094,6 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	free(made);
+	free(lib);
 	return 0;
 }

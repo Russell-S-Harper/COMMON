@@ -1,0 +1,83 @@
+; atn.cmn: ATN, the arctangent in radians, for COMMON programs
+;
+;	INC('atn.cmn')			; after the program's first RCD block
+;	SET(R0, 1)
+;	BRS(ATN)			; R0 <- atn(R0), .785
+;
+; The argument and the result are in R0, and R1-R9 are kept. Work is
+; done in thousandths, so 785.398 stands for .785398 and the steps keep six
+; decimal places. The polynomials are minimax fits for the reduced range,
+; with errors below .000001.
+;
+; Results are within .001 of the exact value.
+
+RCD(_ATN)
+BGN(ATN)
+	PSH(R1)
+	PSH(R2)
+	PSH(R3)
+	PSH(R4)
+	PSH(R5)
+	PSH(R6)
+	PSH(R7)
+	SET(R5, 1000)
+	SET(R4, 0)
+	CPR(R3, R0)			; x, for its sign
+	TST(R0)
+	BRP(_1)
+	BRZ(_1)
+	SUB(R0, R4, R0)
+_1	SET(R2, 0)
+	SET(R1, 2.414)			; tan(3pi/8)
+	CMR(R0, R1)
+	BRG(_2)
+	MUL(R0, R0, R5)
+	SET(R1, 414.214)		; tan(pi/8)
+	CMR(R0, R1)
+	BRL(_3)
+	SUB(R1, R0, R5)			; atn y = pi/4 + atn((y - 1)/(y + 1))
+	MUL(R1, R1, R5)
+	ADD(R0, R0, R5)
+	DIV(R0, R1, R0)
+	SET(R4, 785.398)
+	BRI(_3)
+_2	DIV(R0, R5, R0)			; atn x = pi/2 - atn(1/x)
+	SET(R2, 1)
+_3	MUL(R1, R0, R0)
+	DIV(R1, R1, R5)			; y squared
+	SET(R6, -107.797)
+	MUL(R6, R6, R1)
+	DIV(R6, R6, R5)
+	SET(R7, 195.81)
+	ADD(R6, R6, R7)
+	MUL(R6, R6, R1)
+	DIV(R6, R6, R5)
+	SET(R7, -333.142)
+	ADD(R6, R6, R7)
+	MUL(R6, R6, R1)
+	DIV(R6, R6, R5)
+	SET(R7, 999.998)
+	ADD(R6, R6, R7)
+	MUL(R6, R6, R0)			; atn y = y P(y^2)
+	DIV(R6, R6, R5)
+	ADD(R4, R4, R6)
+	TST(R2)
+	BRZ(_4)
+	SET(R1, 1570.796)
+	SUB(R4, R1, R4)
+_4	TST(R3)
+	BRP(_5)
+	BRZ(_5)
+	SET(R1, 0)
+	SUB(R4, R1, R4)
+_5	DIV(R0, R4, R5)
+	POP(R7)
+	POP(R6)
+	POP(R5)
+	POP(R4)
+	POP(R3)
+	POP(R2)
+	POP(R1)
+	RTN
+END(ATN)
+END(_ATN)

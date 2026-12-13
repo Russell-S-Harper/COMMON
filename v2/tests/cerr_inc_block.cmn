@@ -1,0 +1,5 @@
+; INC is allowed only between blocks
+RCD(MAIN)
+	ESC
+INC('parts/seven.cmn')		; #CompileError INC must not be inside a block
+END(MAIN)

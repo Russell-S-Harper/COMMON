@@ -1,0 +1,4 @@
+; for inc.cmn: included from parts/twice.cmn, so found next to it
+RDT(_SEVEN)
+	DEF(SEVEN, 7)
+END(_SEVEN)
