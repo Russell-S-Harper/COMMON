@@ -102,6 +102,9 @@ int cmn_slice(CMN_VM *machine, uint16_t n)
 	const uint8_t *code = vm->code;
 	uint16_t len = vm->code_len, pc = vm->pc, at = pc, w;
 	int32_t *reg = vm->r, *d;
+	/* fixed for the turn: system functions don't move the data */
+	int32_t *data = vm->data;
+	uint16_t data_len = vm->data_len;
 	int32_t a, b, c;
 	uint8_t op, r, p, q, taken, negative, f = vm->f;
 	uint16_t i;
@@ -273,12 +276,12 @@ int cmn_slice(CMN_VM *machine, uint16_t n)
 				}
 				w = GET16(code + pc);
 				pc += 2;
-				if (w >= vm->data_len)
+				if (w >= data_len)
 					s = CMN_E_DATA_RANGE;
 				else if (op < OP_SVD)
-					*d = vm->data[w];
+					*d = data[w];
 				else
-					vm->data[w] = *d;
+					data[w] = *d;
 				break;
 			case OP_PSH:
 				if (vm->rsi >= CMN_STACK)

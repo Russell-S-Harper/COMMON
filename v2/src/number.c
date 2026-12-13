@@ -49,6 +49,11 @@ static uint32_t divmod32(uint32_t m, uint16_t d, uint16_t *rem)
 {
 	uint16_t hi, lo;
 
+	/* a high half of 0, the usual case, needs only one step */
+	if (!(uint16_t)(m >> 16)) {
+		*rem = div16(m, d, &lo);
+		return lo;
+	}
 	*rem = div16(m >> 16, d, &hi);
 	*rem = div16(((uint32_t)*rem << 16) | (uint16_t)m, d, &lo);
 	return ((uint32_t)hi << 16) | lo;
@@ -184,8 +189,9 @@ int cmn_sub(int32_t a, int32_t b, int32_t *r)
 
 /*
 	If m is a whole number (a multiple of CMN_SCALE), return m / CMN_SCALE,
-	else 0. A multiple of 1000 is a multiple of 8, so the low bits rule
-	out most fractions before dividing.
+	else 0. A multiple of 1000 is 8 times a multiple of 125: the low bits
+	rule out most fractions, and dividing m / 8 by 125 stays in 16 bits,
+	the fast case, for whole numbers up to 524.
 */
 static uint32_t whole(uint32_t m)
 {
@@ -194,7 +200,7 @@ static uint32_t whole(uint32_t m)
 
 	if ((uint8_t)m & 7)
 		return 0;
-	k = divmod32(m, (uint16_t)CMN_SCALE, &rem);
+	k = divmod32(m >> 3, (uint16_t)(CMN_SCALE / 8), &rem);
 	return rem ? 0 : k;
 }
 
