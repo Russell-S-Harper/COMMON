@@ -1,4 +1,5 @@
-; The math library: SIN, COS, TAN, ATN, EXP and LOG from lib/, through INC.
+; The math library: SIN, COS, TAN, ATN, EXP and LOG from lib/, through INC,
+; and their K forms, which give the result times 1000.
 ; Expected values are the exact ones rounded to three places.
 RCD(MAIN)
 	SET(R1, 1)			; R1-R9 must be kept
@@ -145,6 +146,61 @@ _3	EXT(S1, 'CON \eD0\n')		; #Expect ?
 	BRO(_4)
 	EXT(S1, 'CON no O\n')
 _4	EXT(S1, 'CON \eD0\n')		; #Expect ?
+	; the K functions: the result times 1000, to six places in all
+	SET(R0, 0.5)
+	BRS(KSIN)
+	EXT(S1, 'CON \eD0\n')		; #Expect 479.426
+	SET(R0, -2)
+	BRS(KSIN)
+	EXT(S1, 'CON \eD0\n')		; #Expect -909.297
+	SET(R0, 1)
+	BRS(KCOS)
+	EXT(S1, 'CON \eD0\n')		; #Expect 540.302
+	SET(R0, 3.142)
+	BRS(KCOS)
+	EXT(S1, 'CON \eD0\n')		; #Expect -1000.000
+	SET(R0, 0.785)
+	BRS(KTAN)
+	EXT(S1, 'CON \eD0\n')		; #Expect 999.204
+	SET(R0, 1)
+	BRS(KATN)
+	EXT(S1, 'CON \eD0\n')		; #Expect 785.398
+	SET(R0, -7)
+	BRS(KATN)
+	EXT(S1, 'CON \eD0\n')		; #Expect -1428.899
+	SET(R0, 1)
+	BRS(KEXP)
+	EXT(S1, 'CON \eD0\n')		; #Expect 2718.282
+	SET(R0, -12)
+	BRS(KEXP)
+	EXT(S1, 'CON \eD0\n')		; #Expect 0.006
+	SET(R0, 10)
+	BRS(KLOG)
+	EXT(S1, 'CON \eD0\n')		; #Expect 2302.585
+	SET(R0, 0.25)
+	BRS(KLOG)
+	EXT(S1, 'CON \eD0\n')		; #Expect -1386.294
+	SET(R0, 50000)
+	BRS(KLOG)
+	EXT(S1, 'CON \eD0\n')		; #Expect 10819.778
+	SET(R0, 7.5)			; 1808042.414, to seven digits
+	BRS(KEXP)
+	EXT(S1, 'CON \e.0D0\n')		; #Expect 1808042
+	SET(R0, 1.571)			; tan is -4909.826, past KTAN's 2147: O
+	BRS(KTAN)
+	BRO(_6)
+	EXT(S1, 'CON no O\n')
+_6	EXT(S1, 'CON \eD0\n')		; #Expect ?
+	SET(R0, 7.673)			; past KEXP's range
+	BRS(KEXP)
+	BRO(_7)
+	EXT(S1, 'CON no O\n')
+_7	EXT(S1, 'CON \eD0\n')		; #Expect ?
+	SET(R0, 0)
+	BRS(KLOG)
+	BRO(_8)
+	EXT(S1, 'CON no O\n')
+_8	EXT(S1, 'CON \eD0\n')		; #Expect ?
 	SET(R0, 1)			; a result clears O
 	BRS(LOG)
 	BRO(_5)

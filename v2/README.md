@@ -135,10 +135,12 @@ These are the same as v1 (see `src/opcodes.h` for the encodings), with these cha
 
 | File | Functions | Bytes | Accuracy |
 |---|---|---|---|
-| `sin.cmn` | `SIN`, `COS`, `TAN` (radians) | 336 | Within .001 for any argument. `TAN` too while it is below 10 in size; nearer its poles the error grows with it, to about 1 part in 10000 below 100. |
-| `atn.cmn` | `ATN` (radians) | 160 | Within .001 |
-| `exp.cmn` | `EXP` | 208 | Within .001 up to about 7, then to seven significant digits. Above 14.579 the result is too large: O is set and `R0` is invalid. Below -8 it is 0, with U set. |
-| `log.cmn` | `LOG` (natural) | 196 | Within .001. For zero or less, O is set and `R0` is invalid. |
+| `sin.cmn` | `SIN`, `COS`, `TAN` (radians) | 388 | Within .001 for any argument. `TAN` too while it is below 10 in size; nearer its poles the error grows with it, to about 1 part in 10000 below 100. |
+| `atn.cmn` | `ATN` (radians) | 180 | Within .001 |
+| `exp.cmn` | `EXP` | 300 | Within .001 up to about 7, then to seven significant digits. Above 14.579 the result is too large: O is set and `R0` is invalid. Below -8 it is 0, with U set. |
+| `log.cmn` | `LOG` (natural) | 212 | Within .001. For zero or less, O is set and `R0` is invalid. |
+
+Each function also has a K form, `KSIN`, `KCOS`, `KTAN`, `KATN`, `KEXP` and `KLOG`, which gives the result times 1000 and so keeps six decimal places: `KSIN` of .5 is 479.426. Use one where a result is scaled up or combined with others, and divide by 1000 once the extra places are no longer needed. `KSIN`, `KCOS`, `KATN` and `KLOG` are within .000003. `KTAN` and `KEXP` keep about six and seven significant digits, as `TAN` and `EXP` do. Their range is smaller: `KTAN` up to 2147, `KEXP` for x up to 7.672 (and 0 below -15.2).
 
 Inside, values are kept in thousandths: 785.398 stands for .785398, so the steps keep six decimal places. The arguments are reduced to a small range (a quarter turn for `SIN`, a power of 2 for `EXP` and `LOG`), and then a short polynomial, a minimax fit with errors below .000001, does the rest. On the X16, a call takes about 25–40 ms, and `TAN` about 55 ms.
 

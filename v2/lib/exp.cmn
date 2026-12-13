@@ -3,6 +3,7 @@
 ;	INC('exp.cmn')			; after the program's first RCD block
 ;	SET(R0, 1)
 ;	BRS(EXP)			; R0 <- exp(R0), 2.718
+;	BRS(KEXP)			; R0 <- 1000 exp(R0), 2718.282
 ;
 ; The argument and the result are in R0, and R1-R9 are kept. Work is
 ; done in thousandths, so 785.398 stands for .785398 and the steps keep six
@@ -12,6 +13,9 @@
 ; Above 14.579 the result is too large: O is set and R0 is invalid. Below
 ; -8 it is 0, with U set. Results are within .001 of the exact value up
 ; to about x = 7, and to seven significant digits beyond.
+;
+; KEXP gives the result times 1000, keeping six decimal places, with O
+; and the invalid value above 7.672, and 0 below -15.2.
 
 RCD(_EXP)
 BGN(EXP)
@@ -21,13 +25,31 @@ BGN(EXP)
 	PSH(R4)
 	PSH(R5)
 	PSH(R6)
+	SET(R6, 0)
 	SET(R1, 14.579)
 	CMR(R0, R1)
 	BRG(_INVALID)
 	SET(R1, -8)
 	CMR(R0, R1)
 	BRL(_ZERO)
-	SET(R5, 1000)
+	BRI(_GO)
+END(EXP)
+BGN(KEXP)
+	PSH(R1)
+	PSH(R2)
+	PSH(R3)
+	PSH(R4)
+	PSH(R5)
+	PSH(R6)
+	SET(R6, 1)
+	SET(R1, 7.672)
+	CMR(R0, R1)
+	BRG(_INVALID)
+	SET(R1, -15.2)
+	CMR(R0, R1)
+	BRL(_ZERO)
+END(KEXP)
+_GO	SET(R5, 1000)
 	MUL(R0, R0, R5)
 	SET(R1, 693.147)		; ln 2 is .693147181
 	MOD(R3, R0, R1)			; x = r + k ln 2, r from 0 to ln 2
@@ -70,6 +92,16 @@ _1
 	SET(R1, 1)			; e^x = e^r 2^k
 	TST(R2)
 	BRN(_4)
+	TST(R6)
+	BRZ(_6)
+_7	TST(R2)				; KEXP: 1000 e^r 2^k
+	BRZ(_8)
+	ADD(R4, R4, R4)
+	DCR(R2)
+	BRI(_7)
+_8	CPR(R0, R4)
+	BRI(_RETURN)
+_6
 	SET(R0, 1)			; e^r = R4 + R0 / 1000
 	MOD(R0, R4, R0)
 	SUB(R4, R4, R0)
@@ -83,12 +115,22 @@ _2	TST(R2)
 _3	DIV(R0, R0, R5)
 	ADD(R0, R4, R0)
 	BRI(_RETURN)
-_4	ADD(R1, R1, R1)
+_4	SET(R0, -11)			; at most 2^11 at once
+	CMR(R2, R0)
+	BRG(_5)
+	SET(R0, 2048)
+	DIV(R4, R4, R0)
+	SET(R0, 11)
+	ADD(R2, R2, R0)
+_5	TST(R2)
+	BRZ(_9)
+	ADD(R1, R1, R1)
 	INR(R2)
-	TST(R2)
-	BRN(_4)
-	DIV(R4, R4, R1)
-	DIV(R0, R4, R5)
+	BRI(_5)
+_9	DIV(R0, R4, R1)
+	TST(R6)
+	BRP(_RETURN)
+	DIV(R0, R0, R5)
 	BRI(_RETURN)
 _ZERO	SET(R0, 0.001)
 	MUL(R0, R0, R0)			; U, and 0
@@ -104,5 +146,4 @@ _RETURN
 	POP(R2)
 	POP(R1)
 	RTN
-END(EXP)
 END(_EXP)
