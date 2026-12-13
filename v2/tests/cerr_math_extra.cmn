@@ -1,0 +1,4 @@
+RCD(T)
+	EXT(S2, 'FLOOR \eR0 \eR1 \eR2')	; #CompileError bad format in string for S2
+	ESC
+END(T)

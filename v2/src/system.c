@@ -138,15 +138,24 @@ void cmn_close_files(void)
 
 HOT_BEGIN
 /* If s starts with the operation name, followed by the end or a space,
-   return what follows the space, else 0 */
+   return what follows the space, else 0. Compared a character at a
+   time: on cc65, strlen and strncmp cost more than the comparison. */
 static const char *command(const char *s, const char *name)
 {
-	size_t len = strlen(name);
+	/* static locals (see HOT_BEGIN) are faster than the parameters */
+	const char *t = s, *n = name;
 
-	if (strncmp(s, name, len) || (s[len] && s[len] != ' '))
-		return 0;
-	return s[len] ? s + len + 1 : s + len;
+	while (*n)
+		if (*t++ != *n++)
+			return 0;
+	if (*t == ' ')
+		return t + 1;
+	return *t ? 0 : t;
 }
+
+/* command(), after a check of the first letter that rules out most
+   names without a call */
+#define COMMAND(s, name)	(*(s) == *(name) ? command(s, name) : 0)
 
 int cmn_reference(const char **sp, CMN_REF *ref)
 {
@@ -194,10 +203,13 @@ static int plain(const char **s, uint8_t letter, uint8_t *reg)
 	return CMN_CONTINUE;
 }
 
-static void clear_flags(CMN_VM *vm)
-{
-	vm->f &= (uint8_t)~(F_O | F_U);
-}
+#define clear_flags(vm)	((vm)->f &= (uint8_t)~(F_O | F_U))
+
+/* Whether t starts with the escape, the letter and a digit: a plain
+   reference with no comma, width or places, the usual case, which
+   callers take without calling plain() */
+#define QUICK(t, letter)	((t)[0] == CMN_ESCAPE && (t)[1] == (letter) \
+	&& (t)[2] >= '0' && (t)[2] <= '9')
 
 static int separator(char c)
 {
@@ -271,23 +283,29 @@ static int device(const char *s, int *d, const char **rest)
    the first reference is a prompt of *len characters */
 static int references(const char *s, int prompt, uint8_t *regs, int *n, size_t *len)
 {
-	const char *start = s;
-	int st;
+	/* worked on in static locals (see HOT_BEGIN), which are faster
+	   than the parameters */
+	const char *t = s;
+	int k = 0, st;
 
 	if (prompt)
-		while (*s && *s != CMN_ESCAPE)
-			++s;
-	*len = (size_t)(s - start);
+		while (*t && *t != CMN_ESCAPE)
+			++t;
+	*len = (size_t)(t - s);
 	*n = 0;
-	while (*s) {
-		if (*s == ' ') {
-			++s;
+	while (*t) {
+		if (*t == ' ') {
+			++t;
 			continue;
 		}
-		if (*n == CMN_REGISTERS)
+		if (k == CMN_REGISTERS)
 			return CMN_E_BAD_FORMAT;
-		if ((st = plain(&s, 'D', &regs[(*n)++])) != 0)
+		if (QUICK(t, 'D')) {
+			regs[k++] = (uint8_t)(t[2] - '0');
+			t += 3;
+		} else if ((st = plain(&t, 'D', &regs[k++])) != 0)
 			return st;
+		*n = k;
 	}
 	return CMN_CONTINUE;
 }
@@ -502,15 +520,15 @@ static uint16_t share_find(const char *tag, uint8_t len, uint16_t end)
 /* Parse "TAG" and the space after it: letters, digits, '-', '_' and '.' */
 static int share_tag(const char *s, uint8_t *len, const char **rest)
 {
-	const char *tag = s;
+	const char *t = s;	/* a static local, faster than s */
 
-	while ((*s >= 'A' && *s <= 'Z') || (*s >= 'a' && *s <= 'z') || (*s >= '0' && *s <= '9')
-			|| *s == '-' || *s == '_' || *s == '.')
-		++s;
-	if (s == tag || s - tag > TAG_MAX || (*s && *s != ' '))
+	while ((*t >= 'A' && *t <= 'Z') || (*t >= 'a' && *t <= 'z') || (*t >= '0' && *t <= '9')
+			|| *t == '-' || *t == '_' || *t == '.')
+		++t;
+	if (t == s || t - s > TAG_MAX || (*t && *t != ' '))
 		return CMN_E_BAD_TAG;
-	*len = (uint8_t)(s - tag);
-	*rest = *s ? s + 1 : s;
+	*len = (uint8_t)(t - s);
+	*rest = *t ? t + 1 : t;
 	return CMN_CONTINUE;
 }
 
@@ -520,8 +538,13 @@ static int share_read(CMN_VM *vm, const char *s)
 	uint8_t regs[CMN_REGISTERS], len;
 	const char *rest;
 	uint16_t end, p;
+#ifdef CMN_LITTLE_ENDIAN
+	uint8_t *d;
+#else
 	uint32_t v;
-	int n, i, j, st;
+	int j;
+#endif
+	int n, i, st;
 	size_t plen;
 
 	if ((st = share_tag(s, &len, &rest)) != 0 || (st = references(rest, 0, regs, &n, &plen)) != 0
@@ -539,10 +562,19 @@ static int share_read(CMN_VM *vm, const char *s)
 		return CMN_CONTINUE;
 	}
 	for (i = 0; i < n; ++i, p += 4) {
+#ifdef CMN_LITTLE_ENDIAN
+		/* the area is little-endian too: copy the bytes */
+		d = (uint8_t *)&vm->r[regs[i]];
+		d[0] = share[p];
+		d[1] = share[p + 1];
+		d[2] = share[p + 2];
+		d[3] = share[p + 3];
+#else
 		v = 0;
 		for (j = 3; j >= 0; --j)
 			v = v << 8 | share[p + j];
 		vm->r[regs[i]] = (int32_t)v;
+#endif
 	}
 	return CMN_CONTINUE;
 }
@@ -553,8 +585,13 @@ static int share_write(CMN_VM *vm, const char *s)
 	uint8_t regs[CMN_REGISTERS], len;
 	const char *rest;
 	uint16_t end, p, old = 0, size;
+#ifdef CMN_LITTLE_ENDIAN
+	const uint8_t *d;
+#else
 	uint32_t v;
-	int n, i, j, st;
+	int j;
+#endif
+	int n, i, st;
 	size_t plen;
 
 	if ((st = share_tag(s, &len, &rest)) != 0 || (st = references(rest, 0, regs, &n, &plen)) != 0
@@ -575,9 +612,17 @@ static int share_write(CMN_VM *vm, const char *s)
 	end += len;
 	share[end++] = (uint8_t)n;
 	for (i = 0; i < n; ++i) {
+#ifdef CMN_LITTLE_ENDIAN
+		d = (const uint8_t *)&vm->r[regs[i]];
+		share[end++] = d[0];
+		share[end++] = d[1];
+		share[end++] = d[2];
+		share[end++] = d[3];
+#else
 		v = (uint32_t)vm->r[regs[i]];
 		for (j = 0; j < 4; ++j, v >>= 8)
 			share[end++] = (uint8_t)(v & 0xFF);
+#endif
 	}
 	share[end] = 0;
 	return CMN_CONTINUE;
@@ -587,13 +632,13 @@ static int input(CMN_VM *vm, const char *s)
 {
 	const char *p;
 
-	if ((p = command(s, "CON")) != 0)
+	if ((p = COMMAND(s, "CON")) != 0)
 		return read_file(vm, p, 0);
-	if ((p = command(s, "DAT")) != 0)
+	if ((p = COMMAND(s, "DAT")) != 0)
 		return read_file(vm, p, 1);
-	if ((p = command(s, "DEV")) != 0)
+	if ((p = COMMAND(s, "DEV")) != 0)
 		return read_device(vm, p);
-	if ((p = command(s, "SHR")) != 0)
+	if ((p = COMMAND(s, "SHR")) != 0)
 		return share_read(vm, p);
 	return CMN_E_BAD_OPERATION;
 }
@@ -779,9 +824,9 @@ static int output(CMN_VM *vm, const char *s)
 	const char *p;
 	int st, d;
 
-	if ((p = command(s, "CON")) != 0)
+	if ((p = COMMAND(s, "CON")) != 0)
 		return print(vm, p, stdout, 0, 0);
-	if ((p = command(s, "DEV")) != 0) {
+	if ((p = COMMAND(s, "DEV")) != 0) {
 		/* check first, so a bad message sends nothing */
 		if ((st = device(p, &d, &p)) != 0 || (st = print(0, p, 0, 0, 0)) != 0 || !vm)
 			return st;
@@ -791,9 +836,9 @@ static int output(CMN_VM *vm, const char *s)
 			return st;
 		return devices[d].put(0);
 	}
-	if ((p = command(s, "SHR")) != 0)
+	if ((p = COMMAND(s, "SHR")) != 0)
 		return share_write(vm, p);
-	if (!(p = command(s, "LOG")))
+	if (!(p = COMMAND(s, "LOG")))
 		return CMN_E_BAD_OPERATION;
 	/* check first, so a bad entry writes nothing */
 	if ((st = print(0, p, 0, 0, 1)) != 0 || !vm)
@@ -820,38 +865,49 @@ typedef struct {
 	int code;
 } OPERATION;
 
+
 /* Parse "NAME[.p] \eRa \eRb ...", setting *op, *places and regs */
 static int operation(const char *s, const OPERATION *table, const OPERATION **op,
 	int *places, uint8_t *regs)
 {
-	const char *name = s;
-	size_t len;
+	const char *name = s, *n, *t;
+	const OPERATION *o;
+	size_t len, k;
 	int i, st;
 
 	while (*s >= 'A' && *s <= 'Z')
 		++s;
 	len = (size_t)(s - name);
-	for (*op = table; (*op)->name; ++*op)
-		if (strlen((*op)->name) == len && !strncmp((*op)->name, name, len))
+	/* compared here, not in a function: cc65 keeps parameters on its
+	   slow stack, and this function's locals are static */
+	for (o = table; o->name; ++o) {
+		for (n = o->name, t = name, k = len; k && *n == *t; ++n, ++t, --k)
+			;
+		if (!k && !*n)
 			break;
-	if (!(*op)->name)
+	}
+	*op = o;
+	if (!o->name)
 		return CMN_E_BAD_OPERATION;
 	*places = 0;
 	if (*s == '.') {
-		if (!(*op)->places || s[1] < '0' || s[1] > '3')
+		if (!o->places || s[1] < '0' || s[1] > '3')
 			return CMN_E_BAD_FORMAT;
 		*places = s[1] - '0';
 		s += 2;
 	}
-	for (i = 0; i < (*op)->args; ++i) {
-		if (*s++ != ' ')
+	for (t = s, i = 0; i < o->args; ++i) {
+		if (*t++ != ' ')
 			return CMN_E_BAD_FORMAT;
-		while (*s == ' ')
-			++s;
-		if ((st = plain(&s, 'R', &regs[i])) != 0)
+		while (*t == ' ')
+			++t;
+		if (QUICK(t, 'R')) {
+			regs[i] = (uint8_t)(t[2] - '0');
+			t += 3;
+		} else if ((st = plain(&t, 'R', &regs[i])) != 0)
 			return st;
 	}
-	return *s ? CMN_E_BAD_FORMAT : CMN_CONTINUE;
+	return *t ? CMN_E_BAD_FORMAT : CMN_CONTINUE;
 }
 
 #define OP_SQRT		-1
@@ -971,7 +1027,7 @@ static int control(CMN_VM *vm, const char *s)
 
 	if (!strcmp(s, "YIELD"))
 		return vm ? CMN_YIELD : CMN_CONTINUE;
-	if (!(s = command(s, "ABORT")))
+	if (!(s = COMMAND(s, "ABORT")))
 		return CMN_E_BAD_OPERATION;
 	/* the message follows the rules for S1 output */
 	if ((st = cmn_print(0, s, 0)) != 0 || !vm)

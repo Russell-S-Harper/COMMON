@@ -182,16 +182,49 @@ int cmn_sub(int32_t a, int32_t b, int32_t *r)
 	return NUM_OK;
 }
 
+/*
+	If m is a whole number (a multiple of CMN_SCALE), return m / CMN_SCALE,
+	else 0. A multiple of 1000 is a multiple of 8, so the low bits rule
+	out most fractions before dividing.
+*/
+static uint32_t whole(uint32_t m)
+{
+	uint16_t rem;
+	uint32_t k;
+
+	if ((uint8_t)m & 7)
+		return 0;
+	k = divmod32(m, (uint16_t)CMN_SCALE, &rem);
+	return rem ? 0 : k;
+}
+
+/*
+	MUL and DIV by a whole number k need no division by CMN_SCALE:
+	a * (k * 1000) / 1000 is a * k exactly, and a * 1000 / (k * 1000) is
+	a / k, with the same remainder test for rounding. Most BASIC
+	arithmetic is on whole numbers. The results are the same as the
+	general path, bit for bit.
+*/
 int cmn_mul(int32_t a, int32_t b, int32_t *r)
 {
 	U64 q;
-	uint32_t rem;
+	uint32_t rem, ma, mb, k;
 
 	if (!a || !b) {
 		*r = 0;
 		return NUM_OK;
 	}
-	mul32(magnitude(a), magnitude(b), &q);
+	ma = magnitude(a);
+	mb = magnitude(b);
+	if ((k = whole(mb)) != 0) {
+		mul32(ma, k, &q);
+		return finish(&q, (a < 0) != (b < 0), 1, r);
+	}
+	if ((k = whole(ma)) != 0) {
+		mul32(mb, k, &q);
+		return finish(&q, (a < 0) != (b < 0), 1, r);
+	}
+	mul32(ma, mb, &q);
 	rem = divmod64(&q, (uint32_t)CMN_SCALE);
 	round_even(&q, rem * 2, (uint32_t)CMN_SCALE);
 	return finish(&q, (a < 0) != (b < 0), 1, r);
@@ -200,7 +233,8 @@ int cmn_mul(int32_t a, int32_t b, int32_t *r)
 int cmn_div(int32_t a, int32_t b, int32_t *r)
 {
 	U64 q;
-	uint32_t d, rem;
+	uint32_t d, rem, k;
+	uint16_t rem16;
 
 	if (!b)
 		return NUM_DIVZERO;
@@ -209,6 +243,13 @@ int cmn_div(int32_t a, int32_t b, int32_t *r)
 		return NUM_OK;
 	}
 	d = magnitude(b);
+	/* divmod32 needs k below 32768 */
+	if ((k = whole(d)) != 0 && k < 0x8000UL) {
+		q.hi = 0;
+		q.lo = divmod32(magnitude(a), (uint16_t)k, &rem16);
+		round_even(&q, (uint32_t)rem16 * 2, k);
+		return finish(&q, (a < 0) != (b < 0), 1, r);
+	}
 	mul32(magnitude(a), (uint32_t)CMN_SCALE, &q);
 	rem = divmod64(&q, d);
 	/* rem < d <= CMN_MAX, so 2 * rem cannot wrap */
@@ -307,27 +348,40 @@ int cmn_parse(const char **sp, int32_t *r)
 /* Divisors to keep places decimal places of a number scaled by 1000 */
 static const uint16_t divisors[] = {1000, 100, 10, 1};
 
+HOT_BEGIN
+/*
+	The rounded magnitude is q * d, where q = m / d, but that is m less
+	the remainder, so it needs no multiply; rounding up adds d. Three
+	places keep every digit.
+*/
 int cmn_round(int32_t v, int places, int mode, int32_t *r)
 {
 	uint16_t d = divisors[places], rem;
-	uint32_t q = divmod32(magnitude(v), d, &rem);
+	uint32_t m, q;
 
+	if (places == 3) {
+		*r = v;
+		return NUM_OK;
+	}
+	m = magnitude(v);
+	q = divmod32(m, d, &rem);
 	if (rem) {
+		/* m <= CMN_MAX, so m - rem + d cannot wrap */
+		m -= rem;
 		switch (mode) {
-			case ROUND_FLOOR: q += v < 0; break;
-			case ROUND_CEIL: q += v > 0; break;
-			case ROUND_EVEN: q += (2 * rem > d || (2 * rem == d && (q & 1))); break;
+			case ROUND_FLOOR: if (v < 0) m += d; break;
+			case ROUND_CEIL: if (v > 0) m += d; break;
+			case ROUND_EVEN: if (2 * rem > d || (2 * rem == d && (q & 1))) m += d; break;
 		}
 	}
-	/* q <= 2147484 when places is 0, so q * d cannot wrap */
-	q = mul32x16(q, d);
-	if (q > (uint32_t)CMN_MAX) {
+	if (m > (uint32_t)CMN_MAX) {
 		*r = CMN_INVALID;
 		return NUM_OVERFLOW;
 	}
-	*r = v < 0 ? -(int32_t)q : (int32_t)q;
+	*r = v < 0 ? -(int32_t)m : (int32_t)m;
 	return NUM_OK;
 }
+HOT_END
 
 HOT_BEGIN
 int cmn_sqrt(int32_t v, int32_t *r)
