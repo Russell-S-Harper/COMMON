@@ -1,0 +1,9 @@
+10 REM INTEGER VARIABLES: INT() OF THE VALUE, FROM -32768 TO 32767
+20 A%=7.9:B%=-1.5:A=2.5
+30 PRINT "R";A%;B%;A;".":REM #Expect R 7 -2  2.5 .
+40 A%=32767.9:B%=-32768:PRINT "R";A%;B%;".":REM #Expect R 32767 -32768 .
+50 DIM C%(3):C%(2)=5.5:C(2)=1.5:PRINT "R";C%(2);C(2);".":REM #Expect R 5  1.5 .
+60 READ D%:PRINT "R";D%;".":REM #Expect R-3 .
+70 DATA -2.5
+80 A%=10:A%=A%/4:PRINT "R";A%;".":REM #Expect R 2 .
+90 A%=32768:REM #ExpectAbort ?ILLEGAL QUANTITY ERROR

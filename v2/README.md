@@ -268,8 +268,10 @@ Lines are crunched as BASIC V2 does: keywords are found anywhere outside strings
 | Translated | Notes |
 |---|---|
 | Numeric variables and arrays, `LET`, `DIM` | An array used without `DIM` has 0 to 10 in each dimension. `DIM` sizes must be constants. A subscript out of range stops with `?BAD SUBSCRIPT ERROR`. |
-| `+ - * / ^`, `= <> < > <= >=`, `AND OR NOT` | `^` needs a whole number constant from 0 to 32, or `.5`. `AND`, `OR` and `NOT` work on comparisons (true is -1, false 0), not as bitwise operators on numbers. |
-| `SQR INT ABS SGN` | `$hex` and `%binary` literals too |
+| Integer variables and arrays (`A%`, `A%(n)`) | Separate from `A` and `A()`, as in BASIC V2. A value stored in one is made whole with `INT()` and must be from -32768 to 32767, or the job stops with `?ILLEGAL QUANTITY ERROR`. A `FOR` variable can't be one. |
+| `+ - * / ^`, `= <> < > <= >=`, `AND OR NOT` | `^` needs a whole number constant from 0 to 32, or `.5`. `AND` and `OR` work on comparisons (true is -1, false 0), not as bitwise operators on numbers. `NOT` works on both: on a number it is -1 - `INT(x)`, the 16-bit complement, so `NOT 1` is -2 and `IF NOT A` is true unless `A` is -1, as in BASIC V2. |
+| `SQR INT ABS SGN`, `π` | `π` (in UTF-8) is 3.142. `$hex` and `%binary` literals too. |
+| `DEF FNname(x)=expression`, `FNname(...)` | Each call is translated in place, with the argument worked out once. A function called from another sees its caller's parameter, as in BASIC V2. A function may be defined anywhere in the program, but only once, and may not call itself. |
 | `PRINT` (`?`), with `;`, `CHR$(n)` and `SPC(n)` | Numbers print as in BASIC, through `\eB`. `,` (tab zones) and `TAB(` are not translated. |
 | `INPUT ["prompt";] v, ...` | Up to 10 numbers on one line. A bad line prints `?REDO FROM START` and asks again. At end of input the program ends. |
 | `IF ... THEN statements`, `IF ... THEN n`, `IF ... GOTO n` | |
