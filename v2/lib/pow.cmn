@@ -1,0 +1,136 @@
+; pow.cmn: POW, x to the power of y, for COMMON programs
+;
+;	INC('pow.cmn')			; after the program's first RCD block
+;	SET(R0, 2)
+;	SET(R1, 0.5)
+;	BRS(POW)			; R0 <- R0 ^ R1, 1.414
+;
+; x is in R0 and y in R1, the result is in R0, and R1-R9 are kept. This
+; file reads in log.cmn and exp.cmn.
+;
+; A whole number to a whole power is exact, by repeated squaring. Other
+; powers are e^(y ln x), with ln x kept to six decimal places (KLOG and
+; EXPK): within .001 for results below 100, and about 1 part in 100000
+; above that. A negative x needs a whole y. 0 to a negative power divides by
+; zero, a run-time error. A result too large, or a negative x with a
+; fractional y, sets O and gives the invalid value. One too small is 0,
+; with U set.
+
+INC('log.cmn')
+INC('exp.cmn')
+
+RCD(_POW)
+BGN(POW)
+	PSH(R1)
+	PSH(R2)
+	PSH(R3)
+	PSH(R4)
+	PSH(R5)
+	SET(R2, 1)
+	MOD(R3, R1, R2)
+	TST(R3)
+	BRZ(_WHOLE)
+	TST(R0)				; y has a fraction: x must not be negative
+	BRN(_INVALID)
+	BRZ(_ZERO)
+	BRS(_EXPLOG)
+	BRI(_RETURN)
+
+_WHOLE	TST(R0)
+	BRZ(_ZERO)
+	SET(R3, 0)			; R3 is nonzero if the result is negative
+	CPR(R4, R0)
+	TST(R0)
+	BRP(_1)
+	SUB(R4, R3, R0)
+	SET(R2, 2)
+	MOD(R3, R1, R2)			; an odd power of a negative x
+_1	CPR(R0, R4)
+	SET(R2, 1)
+	MOD(R2, R0, R2)
+	TST(R2)
+	BRZ(_2)
+	BRS(_EXPLOG)			; a fractional x
+	BRI(_3)
+_2	BRS(_SQUARE)			; a whole x
+_3	BRO(_RETURN)
+	TST(R3)
+	BRZ(_RETURN)
+	SET(R2, 0)
+	SUB(R0, R2, R0)
+	BRI(_RETURN)
+
+_ZERO	TST(R1)				; x is 0: 0 for y > 0, 1 for y = 0
+	BRP(_RETURN)
+	BRZ(_ONE)
+	SET(R2, 1)
+	DIV(R0, R2, R0)			; division by zero, a run-time error
+_ONE	SET(R0, 1)
+	BRI(_RETURN)
+_INVALID
+	SET(R0, 2147483.647)
+	MUL(R0, R0, R0)			; O, and the invalid value
+_RETURN	POP(R5)
+	POP(R4)
+	POP(R3)
+	POP(R2)
+	POP(R1)
+	RTN
+
+; R0 <- R0 ^ R1 = e^(R1 ln R0), for R0 > 0; uses R2
+_EXPLOG	BRS(KLOG)
+	CPR(R2, R0)
+	MUL(R0, R0, R1)			; 1000 y ln x
+	BRO(_4)
+	BRI(EXPK)
+_4	TST(R2)				; too large to hold: the result is too
+	BRN(_5)				; large, or 0 if y ln x is negative
+	TST(R1)
+	BRP(_6)
+	BRI(_7)
+_5	TST(R1)
+	BRN(_6)
+_7	SET(R0, 0.001)
+	MUL(R0, R0, R0)			; U, and 0
+_6	RTN
+
+; R0 <- R0 ^ R1, for a whole R0 > 0 and a whole R1; uses R2, R4 and R5
+_SQUARE	CPR(R4, R0)
+	SET(R0, 1)
+	CPR(R2, R1)
+	TST(R2)
+	BRP(_8)
+	SET(R5, 0)
+	SUB(R2, R5, R2)
+_8	TST(R2)				; R0 * R4 ^ R2 stays the same
+	BRZ(_10)
+	SET(R5, 2)
+	MOD(R5, R2, R5)
+	TST(R5)
+	BRZ(_9)
+	MUL(R0, R0, R4)
+	BRO(_11)
+	DCR(R2)
+	TST(R2)
+	BRZ(_10)
+_9	SET(R5, 2)
+	DIV(R2, R2, R5)
+	MUL(R4, R4, R4)
+	BRO(_11)
+	BRI(_8)
+_10	TST(R1)
+	BRP(_12)
+	BRZ(_12)
+	SET(R5, 1)
+	DIV(R0, R5, R0)			; a negative power
+_12	RTN
+_11	TST(R1)				; too large, or 0 for a negative power
+	BRN(_13)
+	SET(R0, 2147483.647)
+	MUL(R0, R0, R0)			; O, and the invalid value
+	RTN
+_13	SET(R0, 0.001)
+	MUL(R0, R0, R0)			; U, and 0
+	RTN
+END(POW)
+END(_POW)

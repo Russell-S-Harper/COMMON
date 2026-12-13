@@ -14,6 +14,9 @@
 ; -8 it is 0, with U set. Results are within .001 of the exact value up
 ; to about x = 7, and to seven significant digits beyond.
 ;
+; EXPK takes its argument times 1000, as KLOG gives it: KLOG then EXPK
+; gives the argument back, and a power x^y is KLOG(x) times y, then EXPK.
+;
 ; KEXP gives the result times 1000, keeping six decimal places, with O
 ; and the invalid value above 7.672, and 0 below -15.2.
 
@@ -34,6 +37,23 @@ BGN(EXP)
 	BRL(_ZERO)
 	BRI(_GO)
 END(EXP)
+BGN(EXPK)
+	PSH(R1)
+	PSH(R2)
+	PSH(R3)
+	PSH(R4)
+	PSH(R5)
+	PSH(R6)
+	SET(R6, 0)
+	SET(R1, 14579.8)
+	CMR(R0, R1)
+	BRG(_INVALID)
+	SET(R1, -8000)
+	CMR(R0, R1)
+	BRL(_ZERO)
+	SET(R5, 1000)
+	BRI(_GO1)
+END(EXPK)
 BGN(KEXP)
 	PSH(R1)
 	PSH(R2)
@@ -51,6 +71,7 @@ BGN(KEXP)
 END(KEXP)
 _GO	SET(R5, 1000)
 	MUL(R0, R0, R5)
+_GO1
 	SET(R1, 693.147)		; ln 2 is .693147181
 	MOD(R3, R0, R1)			; x = r + k ln 2, r from 0 to ln 2
 	SUB(R2, R0, R3)

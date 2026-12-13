@@ -13,7 +13,8 @@
 	Translated: numeric variables (two significant characters) and arrays,
 	LET, PRINT (?), INPUT, IF THEN/GOTO, GOTO, GO TO, GOSUB, RETURN, ON
 	GOTO/GOSUB, FOR TO STEP, NEXT, DIM, READ, DATA, RESTORE, REM, END,
-	STOP; + - * / ^ (to a whole number constant or .5), comparisons, AND,
+	STOP; + - * / ^ (POW from the library, but for .5 and whole constants
+	from 0 to 32), comparisons, AND,
 	OR and NOT on comparisons; SQR, INT, ABS, SGN, RND; SIN, COS, TAN,
 	ATN, LOG and EXP through the COMMON library in ../lib, which the
 	output includes with INC; CHR$, SPC and TAB in PRINT.
@@ -152,7 +153,7 @@ static int used_read, used_badsub, used_shrbad, used_illegal;
 /* The library file for each of LOG, EXP, COS, SIN, TAN and ATN, and
    whether it is needed */
 static const char *const library[] = {"log", "exp", "sin", "sin", "sin", "atn"};
-static int used_library[6];
+static int used_library[6], used_power;
 static char *out;
 static size_t out_len, out_cap;
 
@@ -716,7 +717,7 @@ static NODE *call(void)
 /* The right operand of ^: a primary, possibly negated */
 static NODE *power(void)
 {
-	NODE *n = primary(), *e;
+	NODE *n = primary(), *e, *n2;
 	int negative;
 
 	while (accept(K_POW)) {
@@ -725,9 +726,13 @@ static NODE *power(void)
 			negative ^= tok[pos++] == K_MINUS;
 		e = primary();
 		if (negative) {
-			if (e->kind != N_NUM)
-				fail("^ needs a whole number constant, or .5");
-			e->value = -e->value;
+			if (e->kind == N_NUM) {
+				e->value = -e->value;
+			} else {
+				n2 = node(N_NUM);
+				n2->value = 0;
+				e = binary(O_SUB, n2, e);
+			}
 		}
 		n = binary(O_POW, n, e);
 	}
@@ -1028,15 +1033,27 @@ static void value(const NODE *n, int d)
 			return;
 		}
 		if (n->op == O_POW) {
-			if (n->b->kind != N_NUM)
-				fail("^ needs a whole number constant, or .5");
-			if (n->b->value == CMN_SCALE / 2) {
+			if (n->b->kind == N_NUM && n->b->value == CMN_SCALE / 2) {
 				value(n->a, d);
 				emit("\tEXT(S2, 'SQRT \\eR%d \\eR%d')\n", d, d);
 				return;
 			}
-			if (n->b->value < 0 || n->b->value % CMN_SCALE || n->b->value > 32 * CMN_SCALE)
-				fail("^ needs a whole number constant from 0 to 32, or .5");
+			if (n->b->kind != N_NUM || n->b->value < 0 || n->b->value % CMN_SCALE
+					|| n->b->value > 32 * CMN_SCALE) {
+				/* any other power, through the library's POW: x in R0,
+				   y in R1, the result in R0, R1-R9 kept */
+				check_register(d + 1);
+				value(n->a, d);
+				value(n->b, d + 1);
+				used_power = used_illegal = 1;
+				if (d)
+					emit("\tPSH(R0)\n\tPSH(R1)\n\tCPR(R0, R%d)\n\tCPR(R1, R%d)\n", d, d + 1);
+				emit("\tBRS(_POWER)\n");
+				if (d)
+					emit("\tCPR(R%d, R0)\n\tPOP(R1)\n\tPOP(R0)\n\tCPR(R%d, R%d)\n",
+						d + 1, d, d + 1);
+				return;
+			}
 			if (!n->b->value) {
 				emit("\tSET(R%d, 1)\n", d);
 				return;
@@ -1980,6 +1997,12 @@ int main(int argc, char **argv)
 		emit("_SHRBAD\n\tEXT(S9, 'ABORT ?FETCH MISMATCH ERROR')\n");
 	if (used_badsub)
 		emit("_BADSUB\n\tEXT(S9, 'ABORT ?BAD SUBSCRIPT ERROR')\n");
+	if (used_power) {
+		/* a negative number to a fractional power, as in BASIC V2 */
+		emit("_POWER\n\tTST(R0)\n\tBRP(_POWER1)\n\tBRZ(_POWER1)\n\tPSH(R2)\n\tSET(R2, 1)\n");
+		emit("\tMOD(R2, R1, R2)\n\tTST(R2)\n\tPOP(R2)\n\tBRZ(_POWER1)\n\tBRI(_ILLQUAN)\n");
+		emit("_POWER1\n\tBRI(POW)\n");
+	}
 	if (used_illegal)
 		emit("_ILLQUAN\n\tEXT(S9, 'ABORT ?ILLEGAL QUANTITY ERROR')\n");
 	if (used_read) {
@@ -1993,6 +2016,8 @@ int main(int argc, char **argv)
 	for (i = 0; i < 6; ++i)
 		if (used_library[i] && !(i > 2 && i < 5 && (used_library[2] || (i == 4 && used_library[3]))))
 			emit("INC('%s.cmn')\n", library[i]);
+	if (used_power)
+		emit("INC('pow.cmn')\n");
 
 	if (errors) {
 		fprintf(stderr, "%d error%s\n", errors, errors == 1 ? "" : "s");
