@@ -1,0 +1,177 @@
+; sin.cmn: SIN, COS and TAN, in radians, for COMMON programs
+;
+;	INC('sin.cmn')			; after the program's first RCD block
+;	SET(R0, 0.5)
+;	BRS(SIN)			; R0 <- sin(R0), .479
+;
+; The argument and the result are in R0, and R1-R9 are kept. Work is
+; done in thousandths, so 785.398 stands for .785398 and the steps keep six
+; decimal places. The polynomials are minimax fits for the reduced range,
+; with errors below .000001.
+;
+; SIN and COS are within .001 of the exact value. So is TAN while it is
+; below 10 in size; nearer its poles the error grows with it, to about 1
+; part in 10000 below 100 and 1 in 2000 below 1000. TAN sets O and gives
+; the invalid value when the result is out of range.
+
+RCD(_SIN)
+BGN(SIN)
+	PSH(R1)
+	PSH(R2)
+	PSH(R3)
+	PSH(R4)
+	PSH(R5)
+	PSH(R6)
+	BRS(_REDUCE)
+	ADD(R2, R2, R6)			; sin(-x) = sin(x + pi)
+	BRS(_SINE)
+	BRI(_DONE)
+END(SIN)
+BGN(COS)
+	PSH(R1)
+	PSH(R2)
+	PSH(R3)
+	PSH(R4)
+	PSH(R5)
+	PSH(R6)
+	BRS(_REDUCE)
+	INR(R2)				; cos(x) = sin(x + pi/2)
+	BRS(_SINE)
+	BRI(_DONE)
+END(COS)
+BGN(TAN)
+	PSH(R1)
+	PSH(R2)
+	PSH(R3)
+	PSH(R4)
+	PSH(R5)
+	PSH(R6)
+	BRS(_REDUCE)
+	INR(R2)
+	BRS(_SINE)			; cos
+	TST(R4)
+	BRZ(_INVALID)
+	PSH(R4)
+	DCR(R2)
+	ADD(R2, R2, R6)
+	BRS(_SINE)			; sin
+	POP(R1)
+	DIV(R0, R4, R1)
+	BRI(_RETURN)
+END(TAN)
+
+_INVALID
+	SET(R0, 2147483.647)
+	MUL(R0, R0, R0)			; O, and the invalid value
+	BRI(_RETURN)
+_DONE	DIV(R0, R4, R5)
+_RETURN
+	POP(R6)
+	POP(R5)
+	POP(R4)
+	POP(R3)
+	POP(R2)
+	POP(R1)
+	RTN
+
+; x in R0 becomes R3 + R2 * pi/2, in thousandths, with R3 from -pi/4 to
+; pi/4 and R2 a whole number. R6 is 2 if x was negative, else 0, and R5
+; is 1000.
+_REDUCE	SET(R5, 1000)
+	SET(R6, 0)
+	TST(R0)
+	BRP(_1)
+	BRZ(_1)
+	SUB(R0, R6, R0)
+	SET(R6, 2)
+_1	SET(R1, 2147.483)
+	CMR(R0, R1)
+	BRG(_2)
+	MUL(R0, R0, R5)
+	BRI(_3)
+	; too large to multiply by 1000: x = 1000h + l, and 1000h less
+	; whole turns is h times (1000 less 159 turns), .973536158
+_2	MOD(R2, R0, R5)
+	SUB(R0, R0, R2)
+	DIV(R0, R0, R5)
+	SET(R1, 973.536)
+	MUL(R1, R0, R1)
+	SET(R3, 0.158)
+	MUL(R0, R0, R3)
+	DIV(R0, R0, R5)
+	ADD(R1, R1, R0)
+	SET(R3, 6283.185)		; less whole turns of 2pi, 6.283185307
+	MOD(R0, R1, R3)
+	SUB(R1, R1, R0)
+	DIV(R1, R1, R3)
+	SET(R3, 0.307)
+	MUL(R1, R1, R3)
+	DIV(R1, R1, R5)
+	SUB(R0, R0, R1)
+	MUL(R2, R2, R5)
+	ADD(R0, R0, R2)
+	; pi/2 is 1.570796327: quarter turns of 1570.796 thousandths need x
+	; less x/4803658 for the digits left out, from 2402 on
+_3	SET(R1, 2402)
+	CMR(R0, R1)
+	BRL(_4)
+	SET(R1, 4804)
+	DIV(R1, R0, R1)
+	DIV(R1, R1, R5)
+	SUB(R0, R0, R1)
+_4	SET(R1, 6283.184)		; four quarter turns
+	MOD(R3, R0, R1)
+	SET(R2, 0)
+	SET(R1, 1570.796)
+	SET(R4, 785.398)
+_5	CMR(R3, R4)			; the nearest quarter turn
+	BRL(_6)
+	SUB(R3, R3, R1)
+	INR(R2)
+	BRI(_5)
+_6	RTN
+
+; R4 <- sin(R3 + R2 * pi/2), in thousandths, with R3 from -pi/4 to pi/4
+_SINE	MUL(R1, R3, R3)
+	DIV(R1, R1, R5)			; r squared
+	SET(R0, 2)
+	MOD(R0, R2, R0)
+	TST(R0)
+	BRZ(_7)
+	SET(R4, -1.359)
+	MUL(R4, R4, R1)
+	DIV(R4, R4, R5)
+	SET(R0, 41.655)
+	ADD(R4, R4, R0)
+	MUL(R4, R4, R1)
+	DIV(R4, R4, R5)
+	SET(R0, -499.999)
+	ADD(R4, R4, R0)
+	MUL(R4, R4, R1)
+	DIV(R4, R4, R5)
+	ADD(R4, R4, R5)
+	BRI(_8)				; cos r, above; sin r = r P(r^2), below
+_7
+	SET(R4, -0.194)
+	MUL(R4, R4, R1)
+	DIV(R4, R4, R5)
+	SET(R0, 8.331)
+	ADD(R4, R4, R0)
+	MUL(R4, R4, R1)
+	DIV(R4, R4, R5)
+	SET(R0, -166.666)
+	ADD(R4, R4, R0)
+	MUL(R4, R4, R1)
+	DIV(R4, R4, R5)
+	ADD(R4, R4, R5)
+	MUL(R4, R4, R3)
+	DIV(R4, R4, R5)
+_8	SET(R0, 4)			; negative in the third and fourth quarters
+	MOD(R0, R2, R0)
+	SET(R1, 2)
+	CMR(R0, R1)
+	BRL(_9)
+	SET(R0, 0)
+	SUB(R4, R0, R4)
+_9	RTN
+END(_SIN)

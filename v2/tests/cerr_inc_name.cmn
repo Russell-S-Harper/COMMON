@@ -1,0 +1,5 @@
+; INC needs a quoted file name
+RCD(MAIN)
+	ESC
+END(MAIN)
+INC(parts)			; #CompileError INC needs a file name in quotes

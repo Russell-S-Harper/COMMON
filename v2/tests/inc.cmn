@@ -1,0 +1,11 @@
+; INC reads a file in place, relative to the including file, and only once
+RCD(MAIN)
+	SET(R0, 2)
+	BRS(TWICE)
+	EXT(S1, 'CON \eD0\n')		; #Expect 4.000
+	LDD(R0, SEVEN)
+	EXT(S1, 'CON \eD0\n')		; #Expect 7.000
+	ESC
+END(MAIN)
+INC('parts/twice.cmn')
+INC("parts/twice.cmn")

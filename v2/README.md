@@ -19,7 +19,7 @@ A rewrite of v1 in portable C. Like v1, it is a small interpreted byte-code lang
     make clean
 
     bin/cmbasic [-o out.cmn] prog.bas       # BASIC V2 to COMMON source
-    bin/cmnc [-l] [-o out.cbc] prog.cmn     # -l prints a listing and the job size
+    bin/cmnc [-l] [-I dir]... [-o out.cbc] prog.cmn   # -l prints a listing and the job size; -I adds a directory for INC
     bin/cmn [-t] [-l log] [-d data] [-j list] job ...   # -t traces registers to stderr
     tests/run.sh tests/demo.cmn             # run selected tests
 
@@ -118,7 +118,29 @@ These are the same as v1 (see `src/opcodes.h` for the encodings), with these cha
   * These are compile errors: overflow, division by zero, a nonzero result that rounds to zero, and an `LDD`/`SVD` index outside the data.
 * `EQU` and `RES` allow only numbers and constants defined earlier. `SET`, `DEF` and `LDD`/`SVD` also allow data labels, which stand for their cell index. For example, `LDD(R0, BUF + 2)` reads the third cell of `BUF`.
 * String escapes are `\n`, `\t`, `\r`, `\\`, `\'`, `\"` and `\e`.
+* `INC('file.cmn')` reads another source file in its place, between blocks: it isn't allowed inside one. The file is looked for next to the file that names it, then in each `-I` directory in order, then in `../lib` beside `cmnc` (so `bin/cmnc` finds `lib/`). A file is read only once, however many times it is named. Since the first `RCD` block is the entry point, put `INC` after it. Labels from an included file are shared with the rest of the program, so its internal names should start with `_` inside a block. See [Library](#library).
 * Test directives in comments are read by `tests/run.sh`: `#Expect line`, `#ExpectError text`, `#ExpectAbort text`, `#CompileError text`, `#Input line`, `#Data line` and `#ExpectLog entry`.
+
+## Library
+
+`lib/` holds math functions written in COMMON, for a program to read in with `INC`. Being COMMON, they cost nothing in the interpreter, and only the programs that use them pay their size, in their own job. Each one takes its argument in `R0` and returns its result there, keeping `R1`–`R9`:
+
+    RCD(MAIN)
+            SET(R0, 0.5)
+            BRS(SIN)                ; R0 <- sin(.5), .479
+            EXT(S1, 'CON \eD0\n')
+            ESC
+    END(MAIN)
+    INC('sin.cmn')
+
+| File | Functions | Bytes | Accuracy |
+|---|---|---|---|
+| `sin.cmn` | `SIN`, `COS`, `TAN` (radians) | 336 | Within .001 for any argument. `TAN` too while it is below 10 in size; nearer its poles the error grows with it, to about 1 part in 10000 below 100. |
+| `atn.cmn` | `ATN` (radians) | 160 | Within .001 |
+| `exp.cmn` | `EXP` | 208 | Within .001 up to about 7, then to seven significant digits. Above 14.579 the result is too large: O is set and `R0` is invalid. Below -8 it is 0, with U set. |
+| `log.cmn` | `LOG` (natural) | 196 | Within .001. For zero or less, O is set and `R0` is invalid. |
+
+Inside, values are kept in thousandths: 785.398 stands for .785398, so the steps keep six decimal places. The arguments are reduced to a small range (a quarter turn for `SIN`, a power of 2 for `EXP` and `LOG`), and then a short polynomial, a minimax fit with errors below .000001, does the rest. On the X16, a call takes about 25–40 ms, and `TAN` about 55 ms.
 
 ## Strings and system functions
 
@@ -276,6 +298,7 @@ Lines are crunched as BASIC V2 does: keywords are found anywhere outside strings
 | Integer variables and arrays (`A%`, `A%(n)`) | Separate from `A` and `A()`, as in BASIC V2. A value stored in one is made whole with `INT()` and must be from -32768 to 32767, or the job stops with `?ILLEGAL QUANTITY ERROR`. A `FOR` variable can't be one. |
 | `+ - * / ^`, `= <> < > <= >=`, `AND OR NOT` | `^` needs a whole number constant from 0 to 32, or `.5`. `AND` and `OR` work on comparisons (true is -1, false 0), not as bitwise operators on numbers. `NOT` works on both: on a number it is -1 - `INT(x)`, the 16-bit complement, so `NOT 1` is -2 and `IF NOT A` is true unless `A` is -1, as in BASIC V2. |
 | `SQR INT ABS SGN RND`, `π` | `π` (in UTF-8) is 3.142. `$hex` and `%binary` literals too. |
+| `SIN COS TAN ATN LOG EXP` | From the [library](#library): the output reads in the files it needs with `INC`. `LOG` of zero or less stops with `?ILLEGAL QUANTITY ERROR`, as in BASIC V2. |
 | `DEF FNname(x)=expression`, `FNname(...)` | Each call is translated in place, with the argument worked out once. A function called from another sees its caller's parameter, as in BASIC V2. A function may be defined anywhere in the program, but only once, and may not call itself. |
 | `PRINT` (`?`), with `;`, `,`, `CHR$(n)`, `SPC(n)` and `TAB(n)` | Numbers print as in BASIC, through `\eB`. `,` moves to the next zone of 10 columns, always at least one space, as in BASIC V2. `TAB(` moves right only, and needs 0 to 255. A `PRINT` ending with `;`, `,`, `SPC(` or `TAB(` doesn't end the line. |
 | `INPUT ["prompt";] v, ...` | Up to 10 numbers on one line. A bad line prints `?REDO FROM START` and asks again. At end of input the program ends. |
@@ -293,7 +316,7 @@ Two extensions, not in BASIC V2, reach [Sharing](#sharing) between jobs:
 
 `demo/` holds two BASIC jobs that share values this way, with a README for trying them on an X16. `make demo` builds and runs them.
 
-Not translated, by design: string variables and string functions (strings are read-only), and `PEEK`, `POKE`, `SYS`, `USR` and `WAIT`, which reach memory outside the data cells. `SIN`, `COS`, `TAN`, `ATN`, `LOG` and `EXP` need math functions that COMMON doesn't have yet. Anything else that isn't listed is an error too, so a translation is never partial.
+Not translated, by design: string variables and string functions (strings are read-only), and `PEEK`, `POKE`, `SYS`, `USR` and `WAIT`, which reach memory outside the data cells. Anything else that isn't listed is an error too, so a translation is never partial.
 
 Numbers are COMMON's: three decimal places and ±2147483.647, where BASIC V2 has floating point. A literal that loses digits gets a warning (`3.14159 rounds to 3.142`). Division by zero and overflow are run-time errors, as they are in BASIC.
 
@@ -326,4 +349,5 @@ The loader checks that the sizes match the file and that the string pool ends wi
 * `src/system.c`: the system functions, also linked into `cmnc` for checking strings
 * `src/job.[ch]`: a block of memory for each job, a bank of extended memory on the X16
 * `src/cmn.c`: the hosted interpreter (loading jobs, taking turns, tracing)
+* `lib/`: math functions written in COMMON, for `INC`
 * `tests/`: test programs, `run.sh`, `number_check.c`, a host-only check against 64-bit arithmetic, and `number6502.c`, which checks `number.c` as compiled by cc65 against cases `number_check -w` writes
