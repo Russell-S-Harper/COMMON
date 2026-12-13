@@ -35,7 +35,12 @@ test: all $(BIN)/number_check
 # line, e.g. make cx16 CC65_HOME=/opt/cc65
 CC65_HOME	?= $(HOME)/Workspace/tools/cc65
 CL65		= CC65_HOME=$(CC65_HOME) $(CC65_HOME)/bin/cl65
-CX16		= -t cx16 -O
+# cc65's C stack: 1 KB, not its default of 2 KB, which leaves room in low
+# RAM. make test6502 runs the suite on a build that checks the stack at
+# each function's entry and stops with status 4 on an overflow; 512 bytes
+# is too small, so 1 KB leaves about twice what the suite needs.
+STACK		= -Wl -D,__STACKSIZE__=0x400
+CX16		= -t cx16 -O $(STACK)
 
 cx16: $(BIN)/CMN.PRG
 
@@ -43,9 +48,11 @@ $(BIN)/CMN.PRG: $(SRC)/cmn.c $(SRC)/job.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/num
 	$(CL65) $(CX16) -o $@ $(SRC)/cmn.c $(SRC)/job.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c
 
 # The same sources for cc65's 6502 simulator, to run the test suite on real
-# 6502 code: sim6502 has no clock, so log timestamps are all zeroes
-$(BIN)/cmn6502.prg: $(SRC)/cmn.c $(SRC)/job.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c $(SRC)/job.h $(SRC)/vm.h $(SRC)/system.h $(SRC)/number.h $(SRC)/opcodes.h $(SRC)/target.h | $(BIN)
-	$(CL65) -t sim6502 -O -DCMN_NO_CLOCK -o $@ $(SRC)/cmn.c $(SRC)/job.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c
+# 6502 code: sim6502 has no clock, so log timestamps are all zeroes. It has
+# the X16's stack size and checks it, which costs about 1% of the cycles;
+# tests/sim6502.cfg adds the segment that the check needs.
+$(BIN)/cmn6502.prg: $(SRC)/cmn.c $(SRC)/job.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c $(SRC)/job.h $(SRC)/vm.h $(SRC)/system.h $(SRC)/number.h $(SRC)/opcodes.h $(SRC)/target.h tests/sim6502.cfg | $(BIN)
+	$(CL65) -t sim6502 -C tests/sim6502.cfg -O --check-stack $(STACK) -DCMN_NO_CLOCK -o $@ $(SRC)/cmn.c $(SRC)/job.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c
 
 # number.c on the 6502, checked against cases written by number_check
 $(BIN)/number6502.prg: tests/number6502.c $(SRC)/number.c $(SRC)/number.h | $(BIN)
