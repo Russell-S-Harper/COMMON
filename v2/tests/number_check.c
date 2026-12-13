@@ -30,8 +30,14 @@ static int32_t pick(void)
 		32767, -32767, 32768, -32768, 65535, -65535, 65536, -65536};
 	int32_t v;
 
-	switch (next() % 4) {
+	switch (next() % 5) {
 		case 0: return edges[next() % (sizeof(edges) / sizeof(edges[0]))];
+		case 4:
+			/* whole numbers, for MUL and DIV's fast path: small, or of
+			   any magnitude */
+			v = (int32_t)(next() % (next() % 2 ? 21 : 2147484)) * CMN_SCALE;
+			v = v > CMN_MAX ? CMN_MAX - CMN_MAX % CMN_SCALE : v;
+			return next() % 2 ? -v : v;
 		case 1: v = (int32_t)(next() % 2001) - 1000; break;
 		case 2: v = (int32_t)(next() % 2000001) - 1000000; break;
 		default: v = (int32_t)next(); break;
