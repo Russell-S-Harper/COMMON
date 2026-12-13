@@ -175,6 +175,10 @@ A log entry is always a single line. The compiler rejects `\n` and `\r` in `LOG`
 | `\ewDn` | Right-aligned in width `w` (1–99). It never truncates. |
 | `\eCn` | The character with Unicode code point `int(Rn)`, in UTF-8. Width is allowed. |
 | `\eBn` | Rn as BASIC prints a number: a space or `-`, the digits with no trailing zeros, then a space (` 5 `, `-2.5 `, ` .5 `). Below .01 it uses BASIC's exponent form (` 5E-03 `), and from a million it rounds to 2 places. No width, places or `,`. |
+| `\eTn` | `CON` only: spaces up to column `int(Rn)`, as BASIC's `TAB(`. Nothing if the column is already past it. Columns stop at 255. |
+| `\eZn` | `CON` only: spaces up to the next multiple of `int(Rn)` columns, at least one. BASIC's comma is `\eZ` with 10 in the register. |
+
+The console's column counts the characters printed since the last newline or carriage return, or since a line was read from the console. All jobs share it, as they share the screen.
 
 `\eC` prints U+FFFD (�) for control characters other than tab, newline and carriage return, for surrogates, for values out of range and for invalid values. This means a program can't send terminal control sequences. UTF-8 text in string literals is printed as it is.
 
@@ -195,6 +199,7 @@ The operation comes first. Then come `\eRn` references separated by spaces, with
 | `CEIL[.p]` | Round toward plus infinity |
 | `ROUND[.p]` | Round to nearest, halfway cases to even |
 | `FRAC` | Fractional part, `x - INT(x)`, with the sign of `x` |
+| `RND` | A pseudo-random number from 0 to .999, as BASIC's `RND(x)`: `x > 0` gives the next, `x < 0` seeds from `x` and gives the first, so the same `x` starts the same sequence, and `x = 0` gives one made from two more draws. Each job has its own sequence, the same from one run to the next. |
 
 ### S3: data cells
 
@@ -270,9 +275,9 @@ Lines are crunched as BASIC V2 does: keywords are found anywhere outside strings
 | Numeric variables and arrays, `LET`, `DIM` | An array used without `DIM` has 0 to 10 in each dimension. `DIM` sizes must be constants. A subscript out of range stops with `?BAD SUBSCRIPT ERROR`. |
 | Integer variables and arrays (`A%`, `A%(n)`) | Separate from `A` and `A()`, as in BASIC V2. A value stored in one is made whole with `INT()` and must be from -32768 to 32767, or the job stops with `?ILLEGAL QUANTITY ERROR`. A `FOR` variable can't be one. |
 | `+ - * / ^`, `= <> < > <= >=`, `AND OR NOT` | `^` needs a whole number constant from 0 to 32, or `.5`. `AND` and `OR` work on comparisons (true is -1, false 0), not as bitwise operators on numbers. `NOT` works on both: on a number it is -1 - `INT(x)`, the 16-bit complement, so `NOT 1` is -2 and `IF NOT A` is true unless `A` is -1, as in BASIC V2. |
-| `SQR INT ABS SGN`, `π` | `π` (in UTF-8) is 3.142. `$hex` and `%binary` literals too. |
+| `SQR INT ABS SGN RND`, `π` | `π` (in UTF-8) is 3.142. `$hex` and `%binary` literals too. |
 | `DEF FNname(x)=expression`, `FNname(...)` | Each call is translated in place, with the argument worked out once. A function called from another sees its caller's parameter, as in BASIC V2. A function may be defined anywhere in the program, but only once, and may not call itself. |
-| `PRINT` (`?`), with `;`, `CHR$(n)` and `SPC(n)` | Numbers print as in BASIC, through `\eB`. `,` (tab zones) and `TAB(` are not translated. |
+| `PRINT` (`?`), with `;`, `,`, `CHR$(n)`, `SPC(n)` and `TAB(n)` | Numbers print as in BASIC, through `\eB`. `,` moves to the next zone of 10 columns, always at least one space, as in BASIC V2. `TAB(` moves right only, and needs 0 to 255. A `PRINT` ending with `;`, `,`, `SPC(` or `TAB(` doesn't end the line. |
 | `INPUT ["prompt";] v, ...` | Up to 10 numbers on one line. A bad line prints `?REDO FROM START` and asks again. At end of input the program ends. |
 | `IF ... THEN statements`, `IF ... THEN n`, `IF ... GOTO n` | |
 | `GOTO`, `GO TO`, `GOSUB`, `RETURN`, `ON ... GOTO/GOSUB`, `END`, `STOP` | |
@@ -288,7 +293,7 @@ Two extensions, not in BASIC V2, reach [Sharing](#sharing) between jobs:
 
 `demo/` holds two BASIC jobs that share values this way, with a README for trying them on an X16. `make demo` builds and runs them.
 
-Not translated, by design: string variables and string functions (strings are read-only), and `PEEK`, `POKE`, `SYS`, `USR` and `WAIT`, which reach memory outside the data cells. `RND`, `SIN`, `COS`, `TAN`, `ATN`, `LOG` and `EXP` need math functions that COMMON doesn't have yet. Anything else that isn't listed is an error too, so a translation is never partial.
+Not translated, by design: string variables and string functions (strings are read-only), and `PEEK`, `POKE`, `SYS`, `USR` and `WAIT`, which reach memory outside the data cells. `SIN`, `COS`, `TAN`, `ATN`, `LOG` and `EXP` need math functions that COMMON doesn't have yet. Anything else that isn't listed is an error too, so a translation is never partial.
 
 Numbers are COMMON's: three decimal places and ±2147483.647, where BASIC V2 has floating point. A literal that loses digits gets a warning (`3.14159 rounds to 3.142`). Division by zero and overflow are run-time errors, as they are in BASIC.
 

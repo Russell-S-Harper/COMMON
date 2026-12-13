@@ -67,6 +67,7 @@ struct CMN_VM {
 
 	CMN_FUNCTION fn[CMN_FUNCTIONS];
 	const char *message;	/* set by S9 ABORT */
+	uint16_t seed;		/* for S2 RND; 0 until first used */
 };
 
 /* Prepare vm from a byte code image of size bytes at the start of a

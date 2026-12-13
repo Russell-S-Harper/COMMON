@@ -1,0 +1,13 @@
+10 REM PRINT WITH COMMAS (ZONES OF 10 COLUMNS), TAB( AND SPC(
+20 PRINT 1,2,3;".":REM #Expect  1         2         3 .
+30 PRINT ,"X":REM #Expect           X
+40 PRINT "ABCDEFGHIJ","K":REM #Expect ABCDEFGHIJ          K
+50 PRINT "A",
+60 PRINT "B":REM #Expect A         B
+70 PRINT TAB(5);"X";TAB(2);"Y";TAB(8);"Z":REM #Expect      XY Z
+80 PRINT "AB";TAB(1.9)"C":REM #Expect ABC
+90 PRINT TAB(3);
+100 PRINT "Q":REM #Expect    Q
+110 PRINT "A";SPC(2)
+120 PRINT "B":REM #Expect A  B
+130 PRINT TAB(256):REM #ExpectAbort ?ILLEGAL QUANTITY ERROR
