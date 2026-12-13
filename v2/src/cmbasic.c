@@ -39,6 +39,7 @@
 #define MAX_ARGS	8	/* array dimensions */
 #define MAX_FOR		16	/* nested FOR loops */
 #define REGISTERS	10
+#define NAME		4	/* two characters, '%' for an integer, and the end */
 
 /* Keywords in BASIC V2's order, which decides how text is crunched */
 static const char *keywords[] = {
@@ -76,25 +77,44 @@ typedef struct {
 } LINE;
 
 /* Expression nodes */
-enum { N_NUM, N_VAR, N_ARR, N_NEG, N_NOT, N_BIN, N_FN };
+enum { N_NUM, N_VAR, N_ARR, N_NEG, N_NOT, N_BNOT, N_BIN, N_FN, N_CALL, N_PARAM };
 enum { O_ADD, O_SUB, O_MUL, O_DIV, O_POW, O_AND, O_OR, O_EQ, O_NE, O_LT, O_GT, O_LE, O_GE };
 
 typedef struct NODE {
 	int kind, op;
+	int reg;		/* N_CALL: the register holding its argument */
 	int32_t value;
-	char name[3];
+	char name[NAME];
 	int nargs;
 	struct NODE *a, *b, *args[MAX_ARGS];
 } NODE;
 
+/* DEF FNname(param)=body: the body's tokens are in lines[line] */
 typedef struct {
-	char name[3];
+	char name[NAME], param[NAME];
+	int line, start, end;
+} FUNCTION;
+
+/*
+	The calls being expanded, innermost last. A parameter is found here by
+	name from the innermost call out, so a function called from another
+	sees its caller's parameter, as in BASIC V2, which sets the variable
+	itself while the call lasts.
+*/
+#define MAX_CALLS	8
+typedef struct {
+	const FUNCTION *f;
+	struct NODE *call;
+} BINDING;
+
+typedef struct {
+	char name[NAME];
 	int dims, size[MAX_ARGS];	/* largest subscript of each dimension */
 	int declared;
 } ARRAY;
 
 typedef struct {
-	char name[3];
+	char name[NAME];
 	int id, step_kind;		/* 0 constant, 1 in a cell */
 	int32_t step;
 	int limit_const;
@@ -117,11 +137,15 @@ static ARRAY *arrays;
 static int narrays;
 static int32_t *data;
 static int ndata;
+static FUNCTION *functions;
+static int nfunctions;
+static BINDING bindings[MAX_CALLS];
+static int nbindings;
 static FOR_LOOP loops[MAX_FOR];
 #define MAX_FOR_IDS	1024
 static char limit_cell[MAX_FOR_IDS + 1], step_cell[MAX_FOR_IDS + 1];
 static int nloops, for_ids, labels;
-static int used_read, used_badsub, used_shrbad;
+static int used_read, used_badsub, used_shrbad, used_illegal;
 static char *out;
 static size_t out_len, out_cap;
 
@@ -461,10 +485,32 @@ static void variable_name(char *name)
 	}
 	if (peek() == '$')
 		fail("string variables (%s$) are not supported: COMMON's strings are read-only", name);
-	if (peek() == '%')
-		fail("integer variables (%s%%) are not supported", name);
+	if (accept('%'))
+		strcat(name, "%");
 	if (!strcmp(name, "TI"))
 		fail("the system variable TI is not supported");
+}
+
+/* Whether a variable or array name is an integer one, like A% */
+static int integer(const char *name)
+{
+	return name[strlen(name) - 1] == '%';
+}
+
+/*
+	The cell label of a scalar or an array: V_ and A_, or I_ and J_ for
+	integer ones, since a label can't hold '%'. Four buffers, so that one
+	message can use several.
+*/
+static const char *cell_label(int array, const char *name)
+{
+	static char buf[4][8];
+	static int k;
+	char *b = buf[k++ & 3];
+	int n = (int)strlen(name), whole = integer(name);
+
+	sprintf(b, "%s_%.*s", array ? (whole ? "J" : "A") : (whole ? "I" : "V"), n - whole, name);
+	return b;
 }
 
 static void use_scalar(const char *name)
@@ -475,7 +521,7 @@ static void use_scalar(const char *name)
 		if (!strcmp(scalars[i], name))
 			return;
 	scalars = (char **)must(realloc(scalars, (size_t)(nscalars + 1) * sizeof(char *)));
-	scalars[nscalars] = (char *)must(malloc(3));
+	scalars[nscalars] = (char *)must(malloc(NAME));
 	strcpy(scalars[nscalars++], name);
 }
 
@@ -537,10 +583,12 @@ static NODE *binary(int op, NODE *a, NODE *b)
 
 static NODE *expression(void);
 
+static NODE *call(void);
+
 static NODE *primary(void)
 {
 	NODE *n;
-	int t = peek(), fn;
+	int t = peek(), fn, i;
 
 	if (is_digit(t) || t == '.' || t == '$' || t == '%') {
 		n = node(N_NUM);
@@ -551,6 +599,13 @@ static NODE *primary(void)
 		++pos;
 		n = expression();
 		expect(')');
+		return n;
+	}
+	/* pi, written in UTF-8 */
+	if (t == 0xCF && pos + 1 < ntok && tok[pos + 1] == 0x80) {
+		pos += 2;
+		n = node(N_NUM);
+		n->value = 3142;	/* 3.14159265 to three places */
 		return n;
 	}
 	if (t == '"')
@@ -567,13 +622,22 @@ static NODE *primary(void)
 	}
 	if (t == K_PEEK || t == K_USR)
 		fail("%s is not supported: it reaches memory outside the data cells", token_name(t));
-	if (t == K_FN)
-		fail("DEF FN functions are not supported");
+	if (t == K_FN) {
+		++pos;
+		return call();
+	}
 	if (t >= K_SGN || t == K_TAB || t == K_SPC)
 		fail("%s is not supported here", token_name(t));
 	if (is_letter(t)) {
 		n = node(N_VAR);
 		variable_name(n->name);
+		if (peek() != '(')
+			for (i = nbindings - 1; i >= 0; --i)
+				if (!strcmp(bindings[i].f->param, n->name)) {
+					n->kind = N_PARAM;
+					n->a = bindings[i].call;
+					return n;
+				}
 		if (accept('(')) {
 			n->kind = N_ARR;
 			do {
@@ -587,6 +651,58 @@ static NODE *primary(void)
 	}
 	fail("expected a number, variable or '(', found %s", token_name(t));
 	return 0;
+}
+
+static FUNCTION *find_function(const char *name)
+{
+	int i;
+
+	for (i = 0; i < nfunctions; ++i)
+		if (!strcmp(functions[i].name, name))
+			return &functions[i];
+	return 0;
+}
+
+/*
+	FNname(argument), after FN: the body is parsed again for each call,
+	with its parameter bound to the argument, which is worked out once
+	into a register (see value).
+*/
+static NODE *call(void)
+{
+	char name[NAME];
+	const FUNCTION *f;
+	NODE *n;
+	int *saved_tok, saved_ntok, saved_pos, i;
+
+	variable_name(name);
+	if (!(f = find_function(name)))
+		fail("FN%s is not defined", name);
+	for (i = 0; i < nbindings; ++i)
+		if (bindings[i].f == f)
+			fail("FN%s calls itself", name);
+	if (nbindings == MAX_CALLS)
+		fail("FN calls nested too deeply");
+	expect('(');
+	n = node(N_CALL);
+	n->a = expression();
+	expect(')');
+	saved_tok = tok;
+	saved_ntok = ntok;
+	saved_pos = pos;
+	tok = lines[f->line].tokens;
+	ntok = f->end;
+	pos = f->start;
+	bindings[nbindings].f = f;
+	bindings[nbindings++].call = n;
+	n->b = expression();
+	if (pos != ntok)
+		fail("expected the end of DEF FN%s, found %s", name, token_name(peek()));
+	--nbindings;
+	tok = saved_tok;
+	ntok = saved_ntok;
+	pos = saved_pos;
+	return n;
 }
 
 /* The right operand of ^: a primary, possibly negated */
@@ -698,8 +814,9 @@ static NODE *negation(void)
 	if (accept(K_NOT)) {
 		n = node(N_NOT);
 		n->a = negation();
+		/* bitwise on a number: NOT x is -1 - INT(x), so NOT 1 is -2 */
 		if (!boolean(n->a))
-			fail("NOT works only on comparisons here (it is bitwise on numbers in BASIC V2)");
+			n->kind = N_BNOT;
 		return n;
 	}
 	return relation();
@@ -769,6 +886,20 @@ static void bad_subscript_check(int r, int largest, int last)
 		emit("\tBRE(_BADSUB)\n");
 }
 
+/*
+	Make register r a 16-bit integer as BASIC V2 does for A% and NOT:
+	INT(), from -32768 to 32767, or ?ILLEGAL QUANTITY ERROR. Uses the
+	register free.
+*/
+static void make_integer(int r, int free)
+{
+	check_register(free);
+	used_illegal = 1;
+	emit("\tEXT(S2, 'FLOOR \\eR%d \\eR%d')\n", r, r);
+	emit("\tSET(R%d, -32768)\n\tCMR(R%d, R%d)\n\tBRL(_ILLQUAN)\n", free, r, free);
+	emit("\tSET(R%d, 32767)\n\tCMR(R%d, R%d)\n\tBRG(_ILLQUAN)\n", free, r, free);
+}
+
 /* The cell index of an array element in register d */
 static void element(const NODE *n, int d)
 {
@@ -793,7 +924,7 @@ static void element(const NODE *n, int d)
 		bad_subscript_check(d + 1, a->size[i], i == n->nargs - 1);
 		emit("\tADD(R%d, R%d, R%d)\n", d, d, d + 1);
 	}
-	emit("\tSET(R%d, A_%s)\n\tADD(R%d, R%d, R%d)\n", d + 1, n->name, d, d, d + 1);
+	emit("\tSET(R%d, %s)\n\tADD(R%d, R%d, R%d)\n", d + 1, cell_label(1, n->name), d, d, d + 1);
 }
 
 static void value(const NODE *n, int d)
@@ -809,7 +940,7 @@ static void value(const NODE *n, int d)
 		return;
 	case N_VAR:
 		use_scalar(n->name);
-		emit("\tLDD(R%d, V_%s)\n", d, n->name);
+		emit("\tLDD(R%d, %s)\n", d, cell_label(0, n->name));
 		return;
 	case N_ARR:
 		element(n, d);
@@ -819,6 +950,23 @@ static void value(const NODE *n, int d)
 		check_register(d + 1);
 		value(n->a, d);
 		emit("\tSET(R%d, 0)\n\tSUB(R%d, R%d, R%d)\n", d + 1, d, d + 1, d);
+		return;
+	case N_CALL:
+		/* the argument in d, which the body's parameter reads */
+		check_register(d + 1);
+		value(n->a, d);
+		((NODE *)n)->reg = d;
+		value(n->b, d + 1);
+		emit("\tCPR(R%d, R%d)\n", d, d + 1);
+		return;
+	case N_PARAM:
+		emit("\tCPR(R%d, R%d)\n", d, n->a->reg);
+		return;
+	case N_BNOT:
+		/* the 16-bit complement of INT(x): -1 - INT(x) */
+		value(n->a, d);
+		make_integer(d, d + 1);
+		emit("\tSET(R%d, -1)\n\tSUB(R%d, R%d, R%d)\n", d + 1, d, d + 1, d);
 		return;
 	case N_FN:
 		value(n->a, d);
@@ -952,9 +1100,11 @@ static void branch(const char *op, uint32_t line)
    computing an index in registers above r */
 static void store(const NODE *n, int r, int free)
 {
+	if (integer(n->name))
+		make_integer(r, free);
 	if (n->kind == N_VAR) {
 		use_scalar(n->name);
-		emit("\tSVD(R%d, V_%s)\n", r, n->name);
+		emit("\tSVD(R%d, %s)\n", r, cell_label(0, n->name));
 		return;
 	}
 	element(n, free);
@@ -1168,12 +1318,14 @@ static void for_statement(void)
 {
 	FOR_LOOP *f;
 	NODE *start, *limit, *step = 0;
-	char name[3];
+	char name[NAME];
 	int i;
 
 	variable_name(name);
 	if (peek() == '(')
 		fail("a FOR variable can't be an array element");
+	if (integer(name))
+		fail("a FOR variable can't be an integer variable (%s)", name);
 	for (i = 0; i < nloops; ++i)
 		if (!strcmp(loops[i].name, name))
 			fail("FOR %s inside a FOR %s loop", name, name);
@@ -1194,7 +1346,7 @@ static void for_statement(void)
 	f->id = ++for_ids;
 	use_scalar(name);
 	value(start, 0);
-	emit("\tSVD(R0, V_%s)\n", name);
+	emit("\tSVD(R0, %s)\n", cell_label(0, name));
 	if (limit->kind == N_NUM) {
 		f->limit_const = 1;
 		f->limit = limit->value;
@@ -1228,7 +1380,7 @@ static void next_one(const char *name)
 		fail("NEXT %s, but the open loop is FOR %s", name, f->name);
 	--nloops;
 
-	emit("\tLDD(R0, V_%s)\n", f->name);
+	emit("\tLDD(R0, %s)\n", cell_label(0, f->name));
 	if (f->step_kind) {
 		emit("\tLDD(R2, F%d_STEP)\n\tADD(R0, R0, R2)\n", f->id);
 	} else if (f->step == CMN_SCALE) {
@@ -1236,7 +1388,7 @@ static void next_one(const char *name)
 	} else {
 		emit("\tSET(R2, %s)\n\tADD(R0, R0, R2)\n", number_text(f->step));
 	}
-	emit("\tSVD(R0, V_%s)\n", f->name);
+	emit("\tSVD(R0, %s)\n", cell_label(0, f->name));
 	if (f->limit_const)
 		emit("\tSET(R1, %s)\n", number_text(f->limit));
 	else
@@ -1262,7 +1414,7 @@ static void next_one(const char *name)
 
 static void next_statement(void)
 {
-	char name[3];
+	char name[NAME];
 
 	if (end_of_statement()) {
 		next_one(0);
@@ -1374,6 +1526,7 @@ static void statement(int next_label)
 			return;
 		case K_DATA:
 		case K_DIM:
+		case K_DEF:
 			/* handled before translating */
 			skip_to_end_of_statement();
 			break;
@@ -1467,7 +1620,7 @@ static void statement(int next_label)
 
 static void collect_dim(void)
 {
-	char name[3];
+	char name[NAME];
 	NODE *e;
 	ARRAY *a;
 	int dims, size[MAX_ARGS], i;
@@ -1495,6 +1648,57 @@ static void collect_dim(void)
 		if (array_cells(a) > 1664)
 			fail("%s() has %ld elements, more than a job can hold", name, (long)array_cells(a));
 	} while (accept(','));
+}
+
+static void collect_def(int line)
+{
+	FUNCTION *f;
+	char name[NAME], param[NAME];
+	int start;
+
+	expect(K_FN);
+	variable_name(name);
+	if (integer(name))
+		fail("FN%s can't be an integer function", name);
+	if (find_function(name))
+		fail("FN%s is defined twice", name);
+	expect('(');
+	variable_name(param);
+	if (integer(param) || peek() != ')')
+		fail("the parameter of FN%s must be a simple variable", name);
+	expect(')');
+	expect(K_EQ);
+	start = pos;
+	skip_to_end_of_statement();
+	if (pos == start)
+		fail("DEF FN%s has no expression", name);
+	functions = (FUNCTION *)must(realloc(functions, (size_t)(nfunctions + 1) * sizeof(FUNCTION)));
+	f = &functions[nfunctions++];
+	strcpy(f->name, name);
+	strcpy(f->param, param);
+	f->line = line;
+	f->start = start;
+	f->end = pos;
+}
+
+/* Check a function's body by parsing it once, after all are collected,
+   since one may call another defined later */
+static void check_function(const FUNCTION *f)
+{
+	NODE *argument;
+
+	tok = lines[f->line].tokens;
+	ntok = f->end;
+	pos = f->start;
+	nnodes = 0;
+	nbindings = 0;
+	argument = node(N_NUM);
+	bindings[nbindings].f = f;
+	bindings[nbindings++].call = argument;
+	expression();
+	if (pos != ntok)
+		fail("expected the end of DEF FN%s, found %s", f->name, token_name(peek()));
+	nbindings = 0;
 }
 
 static void collect_data(void)
@@ -1545,6 +1749,11 @@ static void collect(int i)
 		if (tok[pos] == K_DIM) {
 			++pos;
 			collect_dim();
+			continue;
+		}
+		if (tok[pos] == K_DEF) {
+			++pos;
+			collect_def(i);
 			continue;
 		}
 		if (tok[pos] == K_DATA) {
@@ -1641,10 +1850,11 @@ static void write_data(FILE *f)
 			fprintf(f, "\tDEF(D_%d, %s)\n", i, number_text(data[i]));
 	}
 	for (i = 0; i < nscalars; ++i)
-		fprintf(f, "V_%s\tRES(1)\n", scalars[i]);
+		fprintf(f, "%s\tRES(1)%s%s\n", cell_label(0, scalars[i]),
+			integer(scalars[i]) ? "\t\t; " : "", integer(scalars[i]) ? scalars[i] : "");
 	for (i = 0; i < narrays; ++i) {
-		fprintf(f, "A_%s\tRES(%ld)\t\t; %s(", arrays[i].name, (long)array_cells(&arrays[i]),
-			arrays[i].name);
+		fprintf(f, "%s\tRES(%ld)\t\t; %s(", cell_label(1, arrays[i].name),
+			(long)array_cells(&arrays[i]), arrays[i].name);
 		for (j = 0; j < arrays[i].dims; ++j)
 			fprintf(f, "%s%d", j ? "," : "", arrays[i].size[j]);
 		fprintf(f, ")\n");
@@ -1662,6 +1872,7 @@ int main(int argc, char **argv)
 {
 	static const char *output;
 	static char *made;
+	static int checked;
 	char *dot;
 	FILE *in, *f;
 	int i, next;
@@ -1697,6 +1908,12 @@ int main(int argc, char **argv)
 	for (current = 0; current < nlines; ++current)
 		if (!setjmp(bail))
 			collect(current);
+	/* static, so that longjmp from fail() leaves it as it was */
+	for (checked = 0; checked < nfunctions; ++checked) {
+		current = functions[checked].line;
+		if (!setjmp(bail))
+			check_function(&functions[checked]);
+	}
 
 	emit("; Translated from %s by cmbasic. Each BASIC line is followed by its code.\n\n",
 		source);
@@ -1706,6 +1923,7 @@ int main(int argc, char **argv)
 		tok = lines[current].tokens;
 		ntok = lines[current].count;
 		pos = 0;
+		nbindings = 0;
 		next = new_label();
 		if (!setjmp(bail))
 			statement(next);
@@ -1721,6 +1939,8 @@ int main(int argc, char **argv)
 		emit("_SHRBAD\n\tEXT(S9, 'ABORT ?FETCH MISMATCH ERROR')\n");
 	if (used_badsub)
 		emit("_BADSUB\n\tEXT(S9, 'ABORT ?BAD SUBSCRIPT ERROR')\n");
+	if (used_illegal)
+		emit("_ILLQUAN\n\tEXT(S9, 'ABORT ?ILLEGAL QUANTITY ERROR')\n");
 	if (used_read) {
 		emit("_READ\n\tLDD(R0, DATAPTR)\n\tSET(R1, D_0 + %d)\n\tCMR(R0, R1)\n\tBRL(_READ1)\n",
 			ndata);
