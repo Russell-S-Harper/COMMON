@@ -1,0 +1,3 @@
+RCD(T)
+	EXT(S4, 'LINE \eR0 \eR1 \eR2 \eR3')	; #CompileError bad format in string for S4
+END(T)

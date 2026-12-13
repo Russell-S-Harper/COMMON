@@ -1,0 +1,8 @@
+; a negative coordinate is out of range, even one that int() would make 0
+RCD(T)
+	SET(R0, 1)
+	EXT(S4, 'SCREEN \eR0')
+	SET(R1, -0.5)
+	SET(R2, 0)
+	EXT(S4, 'LINE \eR1 \eR2 \eR2 \eR2 \eR2')	; #ExpectError graphics argument out of range
+END(T)

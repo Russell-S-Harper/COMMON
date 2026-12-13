@@ -385,7 +385,9 @@ static const char *const messages[] = {
 	"bad tag in string",
 	"shared area full",
 	"yield",
-	"program too large for a job"
+	"program too large for a job",
+	"graphics argument out of range",
+	"graphics screen not on"
 };
 
 const char *cmn_error(int status)

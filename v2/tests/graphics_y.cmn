@@ -1,0 +1,7 @@
+RCD(T)
+	SET(R0, 1)
+	EXT(S4, 'SCREEN \eR0')
+	SET(R1, 240)
+	SET(R2, 0)
+	EXT(S4, 'RECT \eR2 \eR2 \eR2 \eR1 \eR2')	; #ExpectError graphics argument out of range
+END(T)

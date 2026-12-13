@@ -1,0 +1,8 @@
+; drawing after SCREEN 0 is an error, as before SCREEN 1
+RCD(T)
+	SET(R0, 1)
+	EXT(S4, 'SCREEN \eR0')
+	SET(R0, 0)
+	EXT(S4, 'SCREEN \eR0')
+	EXT(S4, 'LINE \eR0 \eR0 \eR0 \eR0 \eR0')	; #ExpectError graphics screen not on
+END(T)

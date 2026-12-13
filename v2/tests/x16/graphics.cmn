@@ -1,0 +1,75 @@
+; S4 graphics on the Commander X16: each operation, checked by the pixels
+; it leaves on the screen (#Pixel, recorded by the emulator)
+
+RCD(T)
+	SET(R0, 1)
+	EXT(S4, 'SCREEN \eR0')
+	SET(R0, 20)				; palette entries with known colours
+	SET(R1, 3)
+	SET(R2, 3)
+	SET(R3, 3)
+	EXT(S4, 'PALETTE \eR0 \eR1 \eR2 \eR3')	; 20: grey 333
+	INR(R0)
+	SET(R1, 15)
+	SET(R2, 0)
+	SET(R3, 0)
+	EXT(S4, 'PALETTE \eR0 \eR1 \eR2 \eR3')	; 21: red F00
+	INR(R0)
+	SET(R1, 0)
+	SET(R2, 15)
+	EXT(S4, 'PALETTE \eR0 \eR1 \eR2 \eR3')	; 22: green 0F0
+	INR(R0)
+	SET(R2, 0)
+	SET(R3, 15)
+	EXT(S4, 'PALETTE \eR0 \eR1 \eR2 \eR3')	; 23: blue 00F
+	INR(R0)
+	SET(R1, 15)
+	SET(R2, 15)
+	EXT(S4, 'PALETTE \eR0 \eR1 \eR2 \eR3')	; 24: white FFF
+
+	SET(R0, 0)				; the background, grey
+	SET(R1, 0)
+	SET(R2, 319)
+	SET(R3, 239)
+	SET(R4, 20)
+	EXT(S4, 'RECT \eR0 \eR1 \eR2 \eR3 \eR4')	; #Pixel 0 239 333
+	SET(R0, 10)				; a filled rectangle, inclusive
+	SET(R1, 40)
+	SET(R2, 49.9)				; int() of each value
+	SET(R3, 69)
+	SET(R4, 21)
+	EXT(S4, 'RECT \eR0 \eR1 \eR2 \eR3 \eR4')	; #Pixel 10 40 F00
+						; #Pixel 49 69 F00
+						; #Pixel 30 55 F00
+						; #Pixel 50 55 333
+	SET(R0, 140)				; an outline, its corners in any order
+	SET(R1, 70)
+	SET(R2, 100)
+	SET(R3, 40)
+	SET(R4, 22)
+	EXT(S4, 'FRAME \eR0 \eR1 \eR2 \eR3 \eR4')	; #Pixel 100 55 0F0
+						; #Pixel 140 55 0F0
+						; #Pixel 120 40 0F0
+						; #Pixel 120 70 0F0
+						; #Pixel 120 55 333
+	SET(R0, 0)				; a line
+	SET(R1, 120)
+	SET(R2, 319)
+	SET(R3, 120)
+	SET(R4, 23)
+	EXT(S4, 'LINE \eR0 \eR1 \eR2 \eR3 \eR4')	; #Pixel 0 120 00F
+						; #Pixel 319 120 00F
+						; #Pixel 160 121 333
+	SET(R0, 300)				; a pixel
+	SET(R1, 200)
+	SET(R2, 24)
+	EXT(S4, 'PSET \eR0 \eR1 \eR2')		; #Pixel 300 200 FFF
+						; #Pixel 301 200 333
+	SET(R0, 20)				; text, formatted as for S1
+	SET(R1, 180)
+	SET(R2, 21)
+	SET(R3, 42)
+	EXT(S4, 'CHAR \eR0 \eR1 \eR2 Score: \eD3 café')
+	EXT(S1, 'DEV VIA2 drawn')		; #DevExpect drawn
+	ESC
+END(T)

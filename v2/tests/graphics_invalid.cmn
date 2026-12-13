@@ -1,0 +1,9 @@
+; the invalid value, after an overflow, is out of range
+RCD(T)
+	SET(R0, 1)
+	EXT(S4, 'SCREEN \eR0')
+	SET(R1, 2000000)
+	MUL(R1, R1, R1)
+	SET(R2, 0)
+	EXT(S4, 'PSET \eR1 \eR2 \eR2')	; #ExpectError graphics argument out of range
+END(T)

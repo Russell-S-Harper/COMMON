@@ -1,0 +1,24 @@
+; S4 graphics, on a target without a screen: each operation checks its
+; arguments and draws nothing; values are int() of the registers
+
+RCD(T)
+	SET(R0, 1.9)
+	EXT(S4, 'SCREEN \eR0')
+	SET(R1, 319.999)
+	SET(R2, 239.5)
+	SET(R3, 255)
+	EXT(S4, 'PSET \eR1 \eR2 \eR3')
+	SET(R4, 0)
+	SET(R5, 0)
+	EXT(S4, 'LINE \eR1 \eR2 \eR4 \eR5 \eR3')
+	EXT(S4, 'FRAME \eR1 \eR2 \eR4 \eR5 \eR3')
+	EXT(S4, 'RECT \eR4 \eR5 \eR1 \eR2 \eR3')
+	SET(R6, 15)
+	EXT(S4, 'PALETTE \eR3 \eR6 \eR4 \eR6')
+	EXT(S4, 'CHAR \eR4 \eR5 \eR3 Score: \eD3 café')
+	SET(R0, 0)
+	EXT(S4, 'SCREEN \eR0')
+	EXT(S4, 'SCREEN \eR0')			; already off
+	EXT(S1, 'CON done\n')			; #Expect done
+	ESC
+END(T)

@@ -1,0 +1,4 @@
+; only CHAR takes text
+RCD(T)
+	EXT(S4, 'PSET \eR0 \eR1 \eR2 x')	; #CompileError bad format in string for S4
+END(T)
