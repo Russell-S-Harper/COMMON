@@ -1,5 +1,5 @@
 ; The math library: SIN, COS, TAN, ATN, EXP and LOG from lib/, through INC,
-; and their K forms, which give the result times 1000.
+; their K forms, which give the result times 1000, and POW.
 ; Expected values are the exact ones rounded to three places.
 RCD(MAIN)
 	SET(R1, 1)			; R1-R9 must be kept
@@ -201,6 +201,76 @@ _7	EXT(S1, 'CON \eD0\n')		; #Expect ?
 	BRO(_8)
 	EXT(S1, 'CON no O\n')
 _8	EXT(S1, 'CON \eD0\n')		; #Expect ?
+	; POW: x in R0, y in R1
+	SET(R0, 2)
+	SET(R1, 21)
+	BRS(POW)
+	EXT(S1, 'CON \eD0\n')		; #Expect 2097152.000
+	SET(R0, 7)
+	SET(R1, 7)
+	BRS(POW)
+	EXT(S1, 'CON \eD0\n')		; #Expect 823543.000
+	SET(R0, -3)
+	SET(R1, 5)
+	BRS(POW)
+	EXT(S1, 'CON \eD0\n')		; #Expect -243.000
+	SET(R0, 0.5)
+	SET(R1, 3)
+	BRS(POW)
+	EXT(S1, 'CON \eD0\n')		; #Expect 0.125
+	SET(R0, 1.21)
+	SET(R1, 0.5)
+	BRS(POW)
+	EXT(S1, 'CON \eD0\n')		; #Expect 1.100
+	SET(R0, 9)
+	SET(R1, -0.5)
+	BRS(POW)
+	EXT(S1, 'CON \eD0\n')		; #Expect 0.333
+	SET(R0, 2)
+	SET(R1, -11)
+	BRS(POW)
+	EXT(S1, 'CON \eD0\n')		; #Expect 0.000
+	SET(R0, 2.5)
+	SET(R1, -2)
+	BRS(POW)
+	EXT(S1, 'CON \eD0\n')		; #Expect 0.160
+	SET(R0, 4)
+	SET(R1, 1.5)
+	BRS(POW)
+	EXT(S1, 'CON \eD0\n')		; #Expect 8.000
+	SET(R0, 0)
+	SET(R1, 0)
+	BRS(POW)
+	EXT(S1, 'CON \eD0\n')		; #Expect 1.000
+	SET(R0, -2)
+	SET(R1, 0)
+	BRS(POW)
+	EXT(S1, 'CON \eD0\n')		; #Expect 1.000
+	EXT(S1, 'CON \e.0D1\n')		; R1 is kept, y from above: #Expect 0
+	SET(R0, 2)			; 2147483.648 is too large: O
+	SET(R1, 31)
+	BRS(POW)
+	BRO(_9)
+	EXT(S1, 'CON no O\n')
+_9	EXT(S1, 'CON \eD0\n')		; #Expect ?
+	SET(R0, 1.5)			; too large by EXP and LOG: O
+	SET(R1, 100)
+	BRS(POW)
+	BRO(_10)
+	EXT(S1, 'CON no O\n')
+_10	EXT(S1, 'CON \eD0\n')		; #Expect ?
+	SET(R0, 1.5)			; too small: U and 0
+	SET(R1, -100)
+	BRS(POW)
+	BRU(_11)
+	EXT(S1, 'CON no U\n')
+_11	EXT(S1, 'CON \eD0\n')		; #Expect 0.000
+	SET(R0, -8)			; a negative x needs a whole y: O
+	SET(R1, 0.5)
+	BRS(POW)
+	BRO(_12)
+	EXT(S1, 'CON no O\n')
+_12	EXT(S1, 'CON \eD0\n')		; #Expect ?
 	SET(R0, 1)			; a result clears O
 	BRS(LOG)
 	BRO(_5)
@@ -213,3 +283,4 @@ INC('atn.cmn')
 INC('exp.cmn')
 INC('log.cmn')
 INC('sin.cmn')			; a file is read once
+INC('pow.cmn')			; which reads log.cmn and exp.cmn again: once
