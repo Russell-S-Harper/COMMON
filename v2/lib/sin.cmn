@@ -13,9 +13,21 @@
 ; below 10 in size; nearer its poles the error grows with it, to about 1
 ; part in 10000 below 100 and 1 in 2000 below 1000. TAN sets O and gives
 ; the invalid value when the result is out of range.
+;
+; KSIN, KCOS and KTAN give the result times 1000, keeping six decimal
+; places: BRS(KSIN) gives 479.426 for .5. Divide by 1000 once the extra
+; places are no longer needed. KTAN is out of range past 2147.
 
 RCD(_SIN)
 BGN(SIN)
+	BRS(KSIN)
+	BRI(_SCALE)
+END(SIN)
+BGN(COS)
+	BRS(KCOS)
+	BRI(_SCALE)
+END(COS)
+BGN(KSIN)
 	PSH(R1)
 	PSH(R2)
 	PSH(R3)
@@ -26,8 +38,8 @@ BGN(SIN)
 	ADD(R2, R2, R6)			; sin(-x) = sin(x + pi)
 	BRS(_SINE)
 	BRI(_DONE)
-END(SIN)
-BGN(COS)
+END(KSIN)
+BGN(KCOS)
 	PSH(R1)
 	PSH(R2)
 	PSH(R3)
@@ -38,7 +50,7 @@ BGN(COS)
 	INR(R2)				; cos(x) = sin(x + pi/2)
 	BRS(_SINE)
 	BRI(_DONE)
-END(COS)
+END(KCOS)
 BGN(TAN)
 	PSH(R1)
 	PSH(R2)
@@ -46,25 +58,32 @@ BGN(TAN)
 	PSH(R4)
 	PSH(R5)
 	PSH(R6)
-	BRS(_REDUCE)
-	INR(R2)
-	BRS(_SINE)			; cos
-	TST(R4)
+	BRS(_TANGENT)
+	TST(R1)
 	BRZ(_INVALID)
-	PSH(R4)
-	DCR(R2)
-	ADD(R2, R2, R6)
-	BRS(_SINE)			; sin
-	POP(R1)
 	DIV(R0, R4, R1)
 	BRI(_RETURN)
 END(TAN)
+BGN(KTAN)
+	PSH(R1)
+	PSH(R2)
+	PSH(R3)
+	PSH(R4)
+	PSH(R5)
+	PSH(R6)
+	BRS(_TANGENT)
+	TST(R1)
+	BRZ(_INVALID)
+	MUL(R4, R4, R5)
+	DIV(R0, R4, R1)
+	BRI(_RETURN)
+END(KTAN)
 
 _INVALID
 	SET(R0, 2147483.647)
 	MUL(R0, R0, R0)			; O, and the invalid value
 	BRI(_RETURN)
-_DONE	DIV(R0, R4, R5)
+_DONE	CPR(R0, R4)
 _RETURN
 	POP(R6)
 	POP(R5)
@@ -131,6 +150,18 @@ _5	CMR(R3, R4)			; the nearest quarter turn
 	BRI(_5)
 _6	RTN
 
+; R4 <- sin x and R1 <- cos x, in thousandths, for tan x = R4 / R1
+_TANGENT
+	BRS(_REDUCE)
+	INR(R2)
+	BRS(_SINE)			; cos
+	PSH(R4)
+	DCR(R2)
+	ADD(R2, R2, R6)
+	BRS(_SINE)			; sin
+	POP(R1)
+	RTN
+
 ; R4 <- sin(R3 + R2 * pi/2), in thousandths, with R3 from -pi/4 to pi/4
 _SINE	MUL(R1, R3, R3)
 	DIV(R1, R1, R5)			; r squared
@@ -174,4 +205,12 @@ _8	SET(R0, 4)			; negative in the third and fourth quarters
 	SET(R0, 0)
 	SUB(R4, R0, R4)
 _9	RTN
+
+; R0 <- R0 / 1000, unless R0 is invalid (O)
+_SCALE	BRO(_S)
+	PSH(R1)
+	SET(R1, 1000)
+	DIV(R0, R0, R1)
+	POP(R1)
+_S	RTN
 END(_SIN)

@@ -3,6 +3,7 @@
 ;	INC('log.cmn')			; after the program's first RCD block
 ;	SET(R0, 10)
 ;	BRS(LOG)			; R0 <- log(R0), 2.303
+;	BRS(KLOG)			; R0 <- 1000 log(R0), 2302.585
 ;
 ; The argument and the result are in R0, and R1-R9 are kept. Work is
 ; done in thousandths, so 785.398 stands for .785398 and the steps keep six
@@ -11,9 +12,15 @@
 ;
 ; For zero or a negative number, O is set and R0 is invalid. Results are
 ; within .001 of the exact value.
+;
+; KLOG gives the result times 1000, keeping six decimal places.
 
 RCD(_LOG)
 BGN(LOG)
+	BRS(KLOG)
+	BRI(_SCALE)
+END(LOG)
+BGN(KLOG)
 	PSH(R1)
 	PSH(R2)
 	PSH(R3)
@@ -81,7 +88,7 @@ _9	SUB(R1, R0, R5)			; ln m = 2 atanh z, z = (m - 1)/(m + 1)
 	DIV(R3, R3, R5)
 	ADD(R4, R4, R3)
 	ADD(R4, R4, R6)
-	DIV(R0, R4, R5)
+	CPR(R0, R4)
 _RETURN
 	POP(R6)
 	POP(R5)
@@ -90,5 +97,13 @@ _RETURN
 	POP(R2)
 	POP(R1)
 	RTN
-END(LOG)
+END(KLOG)
+
+; R0 <- R0 / 1000, unless R0 is invalid (O)
+_SCALE	BRO(_S)
+	PSH(R1)
+	SET(R1, 1000)
+	DIV(R0, R0, R1)
+	POP(R1)
+_S	RTN
 END(_LOG)

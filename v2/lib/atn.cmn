@@ -3,6 +3,7 @@
 ;	INC('atn.cmn')			; after the program's first RCD block
 ;	SET(R0, 1)
 ;	BRS(ATN)			; R0 <- atn(R0), .785
+;	BRS(KATN)			; R0 <- 1000 atn(R0), 785.398
 ;
 ; The argument and the result are in R0, and R1-R9 are kept. Work is
 ; done in thousandths, so 785.398 stands for .785398 and the steps keep six
@@ -10,9 +11,15 @@
 ; with errors below .000001.
 ;
 ; Results are within .001 of the exact value.
+;
+; KATN gives the result times 1000, keeping six decimal places.
 
 RCD(_ATN)
 BGN(ATN)
+	BRS(KATN)
+	BRI(_SCALE)
+END(ATN)
+BGN(KATN)
 	PSH(R1)
 	PSH(R2)
 	PSH(R3)
@@ -70,7 +77,7 @@ _4	TST(R3)
 	BRZ(_5)
 	SET(R1, 0)
 	SUB(R4, R1, R4)
-_5	DIV(R0, R4, R5)
+_5	CPR(R0, R4)
 	POP(R7)
 	POP(R6)
 	POP(R5)
@@ -79,5 +86,13 @@ _5	DIV(R0, R4, R5)
 	POP(R2)
 	POP(R1)
 	RTN
-END(ATN)
+END(KATN)
+
+; R0 <- R0 / 1000, unless R0 is invalid (O)
+_SCALE	BRO(_S)
+	PSH(R1)
+	SET(R1, 1000)
+	DIV(R0, R0, R1)
+	POP(R1)
+_S	RTN
 END(_ATN)
