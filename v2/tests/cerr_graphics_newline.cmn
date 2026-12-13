@@ -1,0 +1,4 @@
+; CHAR's text stays on one line
+RCD(T)
+	EXT(S4, 'CHAR \eR0 \eR1 \eR2 a\nb')	; #CompileError bad format in string for S4
+END(T)

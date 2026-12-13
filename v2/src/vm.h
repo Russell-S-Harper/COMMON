@@ -42,6 +42,8 @@
 #define CMN_E_SHARE_FULL	24
 #define CMN_YIELD		25	/* S9 YIELD: end this job's turn */
 #define CMN_E_TOO_LARGE		26
+#define CMN_E_SCREEN_RANGE	27
+#define CMN_E_NO_SCREEN		28
 
 typedef struct CMN_VM CMN_VM;
 

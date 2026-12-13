@@ -1,0 +1,4 @@
+RCD(T)
+	SET(R0, 0)
+	EXT(S4, 'PSET \eR0 \eR0 \eR0')	; #ExpectError graphics screen not on
+END(T)

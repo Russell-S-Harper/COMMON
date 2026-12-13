@@ -106,6 +106,29 @@
 
 		COPY and FILL leave the flags unchanged.
 
+	S4	graphics, on a 320 x 240 screen of 256 colours that every job
+		shares: an operation name, then \eRn references. Each is int()
+		of the register: x from 0 to 319, y from 0 to 239 (0 at the
+		top), colours and palette entries from 0 to 255. A value out of
+		range is a run-time error, as is drawing before SCREEN 1. Each
+		operation takes its colour, so no job depends on another's
+		settings. The console's text stays on its own layer, above.
+		Targets without graphics check the arguments and draw nothing.
+
+		SCREEN \eRn		1: the graphics screen, cleared to white
+					(colour 1); 0: back to the text mode
+					in use before
+		PSET \eRx \eRy \eRc	a pixel
+		LINE \eRx \eRy \eRx \eRy \eRc	a line between two points
+		FRAME \eRx \eRy \eRx \eRy \eRc	a rectangle's outline, given two
+					opposite corners
+		RECT \eRx \eRy \eRx \eRy \eRc	a filled rectangle
+		PALETTE \eRi \eRr \eRg \eRb	set palette entry Ri to red, green
+					and blue from 0 to 15 each
+		CHAR \eRx \eRy \eRc text	text, formatted as for S1, with its
+					baseline at y; a character other than
+					printable ASCII shows as '?'
+
 	S9	control:
 
 		ABORT [message]		stop the job with CMN_ABORT; the
@@ -121,6 +144,9 @@
 #include <string.h>
 #ifndef CMN_NO_CLOCK
 #include <time.h>
+#endif
+#ifdef __CX16__
+#include <cx16.h>
 #endif
 #include "number.h"
 #include "vm.h"
@@ -924,9 +950,10 @@ typedef struct {
 } OPERATION;
 
 
-/* Parse "NAME[.p] \eRa \eRb ...", setting *op, *places and regs */
+/* Parse "NAME[.p] \eRa \eRb ...", setting *op, *places and regs; with
+   rest, text may follow after a space, and *rest is set to it, or to 0 */
 static int operation(const char *s, const OPERATION *table, const OPERATION **op,
-	int *places, uint8_t *regs)
+	int *places, uint8_t *regs, const char **rest)
 {
 	const char *name = s, *n, *t;
 	const OPERATION *o;
@@ -964,6 +991,13 @@ static int operation(const char *s, const OPERATION *table, const OPERATION **op
 			t += 3;
 		} else if ((st = plain(&t, 'R', &regs[i])) != 0)
 			return st;
+	}
+	if (rest) {
+		*rest = 0;
+		if (*t == ' ') {
+			*rest = t + 1;
+			return CMN_CONTINUE;
+		}
 	}
 	return *t ? CMN_E_BAD_FORMAT : CMN_CONTINUE;
 }
@@ -1027,7 +1061,7 @@ static int math(CMN_VM *vm, const char *s)
 	int places, st;
 	int32_t v;
 
-	if ((st = operation(s, math_operations, &op, &places, regs)) != 0 || !vm)
+	if ((st = operation(s, math_operations, &op, &places, regs, 0)) != 0 || !vm)
 		return st;
 
 	v = vm->r[regs[1]];
@@ -1080,7 +1114,7 @@ static int data(CMN_VM *vm, const char *s)
 	int places, st;
 	int32_t sum, v;
 
-	if ((st = operation(s, data_operations, &op, &places, regs)) != 0 || !vm)
+	if ((st = operation(s, data_operations, &op, &places, regs, 0)) != 0 || !vm)
 		return st;
 
 	switch (op->code) {
@@ -1118,6 +1152,188 @@ static int data(CMN_VM *vm, const char *s)
 	return CMN_CONTINUE;
 }
 
+/*
+	S4 graphics. On the Commander X16 it calls the KERNAL's graphics and
+	framebuffer routines, in ROM, from C: their arguments go in the
+	virtual registers r0-r15 at $02-$21, and in A and X, which a
+	__fastcall__ call sets from its last argument. Routines needing Y or
+	the carry are avoided: screen_mode is called through cc65's
+	videomode(), and filled rectangles are drawn a row at a time.
+*/
+#ifdef __CX16__
+#define KR(n)		(*(volatile uint16_t *)(2 + 2 * (n)))
+#define KCALL(a)	((void (*)(void))(a))()
+#define KCALL_AX(a, v)	((void (__fastcall__ *)(uint16_t))(a))(v)
+#define GRAPH_INIT		0xFF20
+#define GRAPH_SET_COLORS	0xFF29
+#define GRAPH_DRAW_LINE		0xFF2C
+#define GRAPH_PUT_CHAR		0xFF41
+#define FB_SET_PALETTE		0xFEFC
+#define FB_CURSOR_POSITION	0xFEFF
+#define FB_SET_PIXEL		0xFF0B
+#define FB_FILL_PIXELS		0xFF17
+
+static signed char text_mode;
+
+/* A character at the KERNAL's text position: printable ASCII, else '?';
+   UTF-8 continuation bytes are skipped */
+static int screen_put(uint8_t b)
+{
+	if ((b & 0xC0) == 0x80)
+		return CMN_CONTINUE;
+	if (b < 0x20 || b > 0x7E)
+		b = '?';
+	KCALL_AX(GRAPH_PUT_CHAR, b);
+	return CMN_CONTINUE;
+}
+
+static const DEVICE screen_device = {"", screen_put, 0};
+#endif
+
+static uint8_t screen_on;
+
+#define OP_SCREEN	0
+#define OP_PSET		1
+#define OP_LINE		2
+#define OP_FRAME	3
+#define OP_RECT		4
+#define OP_PALETTE	5
+#define OP_CHAR		6
+
+static const OPERATION graphics_operations[] = {
+	{"SCREEN", 0, 1, OP_SCREEN},
+	{"PSET", 0, 3, OP_PSET},
+	{"LINE", 0, 5, OP_LINE},
+	{"FRAME", 0, 5, OP_FRAME},
+	{"RECT", 0, 5, OP_RECT},
+	{"PALETTE", 0, 4, OP_PALETTE},
+	{"CHAR", 0, 3, OP_CHAR},
+	{0, 0, 0, 0}
+};
+
+/* What each operation's references hold, as an index into the limits:
+   x, y, a colour or palette entry, a nibble of colour, on or off */
+static const char *const graphics_args[] = {"4", "012", "01012", "01012", "01012", "2333", "012"};
+static const uint16_t graphics_limits[] = {320, 240, 256, 16, 2};
+
+/* int(r) from 0 to 319, else 0xFFFF, out of range of every argument; a
+   single argument, which cc65 passes in registers */
+static uint16_t screen_value(int32_t r)
+{
+	/* the invalid value is negative too; below 320, r / 8 fits 16 bits */
+	if (r < 0 || r >= 320 * CMN_SCALE)
+		return 0xFFFF;
+	return (uint16_t)((uint16_t)((uint32_t)r >> 3) / 125);
+}
+
+#ifdef __CX16__
+/* The corners of LINE, then of FRAME's four sides: indices of x1 y1 x2 y2 */
+static const uint8_t sides[] = {0, 1, 2, 3, 0, 1, 2, 1, 0, 3, 2, 3, 0, 1, 0, 3, 2, 1, 2, 3};
+#endif
+
+static int graphics(CMN_VM *vm, const char *s)
+{
+	const OPERATION *op;
+	const char *text, *k;
+	uint8_t regs[5], code, i;
+#ifdef __CX16__
+	uint8_t j, end, c;
+#endif
+	uint16_t v[5], t;
+	int32_t *r;
+	int places, st;
+
+	if ((st = operation(s, graphics_operations, &op, &places, regs, &text)) != 0)
+		return st;
+	code = (uint8_t)op->code;
+	if (text ? code != OP_CHAR : code == OP_CHAR)
+		return CMN_E_BAD_FORMAT;
+	/* text, checked as for S1, on one line */
+	if (text && (st = print(0, text, 0, 0, 1)) != 0)
+		return st;
+	if (!vm)
+		return CMN_CONTINUE;
+
+	/* a static copy: cc65 keeps parameters on its slow stack */
+	r = vm->r;
+	for (k = graphics_args[code], i = 0; *k; ++k, ++i)
+		if ((v[i] = screen_value(r[regs[i]])) >= graphics_limits[*k - '0'])
+			return CMN_E_SCREEN_RANGE;
+	if (code == OP_SCREEN) {
+#ifdef __CX16__
+		if (*v) {
+			t = (uint16_t)videomode(VIDEOMODE_320x240);
+			if (!screen_on)
+				text_mode = (signed char)t;
+			/* cleared to the default background, white */
+			KR(0) = 0;
+			KCALL(GRAPH_INIT);
+		} else if (screen_on) {
+			videomode(text_mode);
+		}
+#endif
+		screen_on = (uint8_t)*v;
+		return CMN_CONTINUE;
+	}
+	if (!screen_on)
+		return CMN_E_NO_SCREEN;
+	/* a pixel is a rectangle of one */
+	if (code == OP_PSET) {
+		v[4] = v[2];
+		v[2] = v[0];
+		v[3] = v[1];
+		code = OP_RECT;
+	}
+	/* corners in order: left, top, right, bottom */
+	if (code == OP_FRAME || code == OP_RECT) {
+		if (v[0] > v[2]) {
+			t = v[0];
+			v[0] = v[2];
+			v[2] = t;
+		}
+		if (v[1] > v[3]) {
+			t = v[1];
+			v[1] = v[3];
+			v[3] = t;
+		}
+	}
+#ifdef __CX16__
+	if (code == OP_PALETTE) {
+		/* 0000RRRR GGGGBBBB, as VERA keeps it */
+		t = v[1] << 8 | v[2] << 4 | v[3];
+		KR(0) = (uint16_t)&t;
+		KCALL_AX(FB_SET_PALETTE, 0x100 | *v);
+		return CMN_CONTINUE;
+	}
+	/* the colour: CHAR's third, else the fifth (where PSET's now is) */
+	c = (uint8_t)v[code == OP_CHAR ? 2 : 4];
+	if (code == OP_RECT) {
+		for (; v[1] <= v[3]; ++v[1]) {
+			KR(0) = *v;
+			KR(1) = v[1];
+			KCALL(FB_CURSOR_POSITION);
+			KR(0) = v[2] - *v + 1;
+			KR(1) = 1;
+			KCALL_AX(FB_FILL_PIXELS, c);
+		}
+		return CMN_CONTINUE;
+	}
+	KCALL_AX(GRAPH_SET_COLORS, (uint16_t)c << 8 | c);
+	if (code == OP_CHAR) {
+		KR(0) = *v;
+		KR(1) = v[1];
+		return print(vm, text, 0, &screen_device, 1);
+	}
+	/* LINE, or FRAME's four sides */
+	for (i = code == OP_LINE ? 0 : 4, end = code == OP_LINE ? 4 : 20; i < end; ) {
+		for (j = 0; j < 4; ++j)
+			KR(j) = v[sides[i++]];
+		KCALL(GRAPH_DRAW_LINE);
+	}
+#endif
+	return CMN_CONTINUE;
+}
+
 /* S9 control: ABORT, optionally followed by a space and a message */
 static int control(CMN_VM *vm, const char *s)
 {
@@ -1136,7 +1352,7 @@ static int control(CMN_VM *vm, const char *s)
 HOT_END
 
 const CMN_FUNCTION cmn_functions[CMN_FUNCTIONS] = {
-	input, output, math, data, 0, 0, 0, 0, 0, control
+	input, output, math, data, graphics, 0, 0, 0, 0, control
 };
 
 void cmn_system(CMN_VM *vm)

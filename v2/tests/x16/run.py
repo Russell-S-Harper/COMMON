@@ -16,6 +16,10 @@ Each test's comments hold, in source order:
     ; #JobList <file>     a list of .cmn files (relative to the list), one
                           per line, run as further jobs through a list
                           given to cmn with -J
+    ; #Pixel <x> <y> <rgb>  once the steps are done, the screen's pixel at
+                          x, y (320 x 240) must have colour rgb, three hex
+                          digits as VERA's palette holds them; the screen
+                          is recorded with the emulator's -gif
 
 The emulator runs without a window or sound and is shut down when the
 test ends. X16EMU names the emulator directory, by default
@@ -60,6 +64,41 @@ def directives(path):
         if m:
             steps.append((m.group(1), m.group(2)))
     return steps
+
+
+def pixels(path):
+    found = []
+    for line in open(path, encoding="utf-8"):
+        m = re.search(r";\s*#Pixel (\d+) (\d+) ([0-9A-Fa-f]{3})\b", line)
+        if m:
+            found.append((int(m.group(1)), int(m.group(2)), m.group(3).upper()))
+    return found
+
+
+def last_frame(gif):
+    """The last whole frame: the emulator is stopped mid-recording"""
+    from PIL import Image
+    im = Image.open(gif)
+    frame = im.convert("RGB")
+    try:
+        while True:
+            im.seek(im.tell() + 1)
+            frame = im.convert("RGB")
+    except (EOFError, OSError, IndexError):
+        pass
+    return frame
+
+
+def check_pixels(gif, wanted):
+    frame = last_frame(gif)
+    for x, y, rgb in wanted:
+        # the screen is 320 x 240 shown at 640 x 480
+        got = frame.getpixel((2 * x, 2 * y))
+        want = tuple(int(c, 16) * 17 for c in rgb)
+        if got != want:
+            return "pixel %d %d: expected %s, found %s" % (
+                x, y, rgb, "".join("%X" % (c // 17) for c in got))
+    return None
 
 
 def receive(conn):
@@ -117,10 +156,12 @@ def run(test):
         server.listen(1)
         server.settimeout(TIMEOUT)
         env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
+        wanted = pixels(test)
+        gif = os.path.join(work, "screen.gif")
         emu = subprocess.Popen(
             [os.path.join(EMU, "x16emu"), "-rom", os.path.join(EMU, "rom.bin"),
              "-warp", "-echo", "iso", "-via2", "-via2-socket", sock_path,
-             "-bas", "run.bas"],
+             "-bas", "run.bas"] + (["-gif", gif] if wanted else []),
             cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         conn, _ = server.accept()
         conn.settimeout(TIMEOUT)
@@ -135,6 +176,13 @@ def run(test):
                     return "expected %r, received %r" % (text, got)
         conn.close()
         server.close()
+        if wanted:
+            # let a few frames show the finished screen, then end the GIF
+            time.sleep(1)
+            emu.kill()
+            emu.wait()
+            emu = None
+            return check_pixels(gif, wanted)
         return None
     except (OSError, ConnectionError) as e:
         return str(e)

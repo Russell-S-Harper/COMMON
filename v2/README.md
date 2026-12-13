@@ -242,6 +242,30 @@ The operation comes first. Then come three `\eRn` references, with the destinati
 
 `COPY` and `FILL` leave the flags unchanged.
 
+### S4: graphics
+
+```
+EXT(S4, 'SCREEN \eR0')                     ; R0 = 1: the graphics screen
+EXT(S4, 'LINE \eR1 \eR2 \eR3 \eR4 \eR5')     ; from R1, R2 to R3, R4 in colour R5
+EXT(S4, 'CHAR \eR1 \eR2 \eR3 Score: \eD4')  ; text at R1, R2 in colour R3
+```
+
+The screen is 320 × 240 pixels in 256 colours, with 0, 0 at the top left. Every job draws on the same screen, with no windows: a program that shares it keeps to its own part. The console is a separate layer over the graphics, so S0 and S1 `CON` still work. Each operation takes its colour, so no job depends on another's settings.
+
+The operation comes first, then `\eRn` references. Each value is `int()` of the register: x from 0 to 319, y from 0 to 239, colours and palette entries from 0 to 255. A value out of range, including a negative or invalid one, is a run-time error. Drawing before `SCREEN 1`, or after `SCREEN 0`, is a run-time error too. The operations leave the flags unchanged.
+
+| Operation | Result |
+|---|---|
+| `SCREEN \eRn` | 1: show the graphics screen, cleared to white (colour 1, the KERNAL's default background). 0: go back to the text mode in use before. |
+| `PSET \eRx \eRy \eRc` | Set a pixel |
+| `LINE \eRx \eRy \eRx \eRy \eRc` | A line between two points, both included |
+| `FRAME \eRx \eRy \eRx \eRy \eRc` | A rectangle's outline, given two opposite corners in either order |
+| `RECT \eRx \eRy \eRx \eRy \eRc` | A filled rectangle, the same way |
+| `PALETTE \eRi \eRr \eRg \eRb` | Set palette entry `Ri` to red, green and blue from 0 to 15 each. It changes the colour of everything already drawn in it, the console's text included. |
+| `CHAR \eRx \eRy \eRc text` | Text in the KERNAL's 8 × 8 font, with its baseline at `y`, formatted as for S1 but on one line, with no `\eT` or `\eZ`. A character other than printable ASCII shows as `?`. |
+
+Only the Commander X16 has a screen. Elsewhere, S4 checks its arguments and draws nothing, so a program that draws can still be tested on a host. On the X16, S4 calls the KERNAL's graphics routines, in ROM, and draws a filled rectangle a row at a time. A program that ends with the graphics screen on leaves it on: `SCREEN 0` puts the text back.
+
 ### S9: control
 
 ```
@@ -285,7 +309,7 @@ EXT(S0, 'SHR STAGE-1.DONE')              ; U if it isn't there
 
 ### Slots
 
-`S0`–`S9` are functions 0–9. `S4`–`S8` are free, kept for categories such as graphics and sound. `EXT` of a slot with no function is a compile error. A host installs functions in `vm->fn[]`, and `cmn_system()` installs the standard ones. In the byte code, `EXT` is `fz`, where `z` is the slot.
+`S0`–`S9` are functions 0–9. `S5`–`S8` are free, kept for categories such as sound. `EXT` of a slot with no function is a compile error. A host installs functions in `vm->fn[]`, and `cmn_system()` installs the standard ones. In the byte code, `EXT` is `fz`, where `z` is the slot.
 
 ## BASIC
 

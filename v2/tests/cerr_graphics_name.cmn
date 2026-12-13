@@ -1,0 +1,3 @@
+RCD(T)
+	EXT(S4, 'CIRCLE \eR0 \eR1 \eR2 \eR3')	; #CompileError unknown operation in string for S4
+END(T)
