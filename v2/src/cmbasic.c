@@ -19,8 +19,9 @@
 	ATN, LOG and EXP through the COMMON library in ../lib, which the
 	output includes with INC; CHR$, SPC and TAB in PRINT. The Commander
 	X16's graphics statements SCREEN (a constant mode), PSET, LINE, FRAME,
-	RECT and CHAR (a string literal), through S4, and its sound
-	statements PSGINIT, PSGFREQ, PSGNOTE, PSGVOL and PSGWAV, through S5.
+	RECT and CHAR (a string literal), through S4, its sound statements
+	PSGINIT, PSGFREQ, PSGNOTE, PSGVOL and PSGWAV, through S5, and SLEEP,
+	through S9's TICKS.
 
 	Not translated, by design: string variables (strings are read-only),
 	and PEEK, POKE, SYS, USR and WAIT (they reach memory outside the data
@@ -159,7 +160,7 @@ static FOR_LOOP loops[MAX_FOR];
 #define MAX_FOR_IDS	1024
 static char limit_cell[MAX_FOR_IDS + 1], step_cell[MAX_FOR_IDS + 1];
 static int nloops, for_ids, labels;
-static int used_read, used_badsub, used_shrbad, used_illegal, used_psg;
+static int used_read, used_badsub, used_shrbad, used_illegal, used_psg, used_sleep;
 
 /* The library file for each of LOG, EXP, COS, SIN, TAN and ATN, and
    whether it is needed */
@@ -1805,12 +1806,20 @@ static void statement(int next_label)
 		case K_PSGWAV:
 			psg_statement("PSGWAV");
 			break;
+		case K_SLEEP:
+			/* SLEEP alone is SLEEP 0 */
+			if (end_of_statement())
+				emit("\tSET(R0, 0)\n");
+			else
+				value(expression(), 0);
+			used_sleep = used_illegal = 1;
+			emit("\tBRS(_SLEEP)\n");
+			break;
 		case K_OVAL:
 		case K_RING:
 		case K_PSGPAN:
 		case K_PSGPLAY:
 		case K_PSGCHORD:
-		case K_SLEEP:
 			fail("%s is not supported", token_name(t));
 			break;
 		case K_LET:
@@ -2183,6 +2192,20 @@ int main(int argc, char **argv)
 	}
 	if (used_psg)
 		psg_routines();
+	if (used_sleep) {
+		/*
+			SLEEP n, from 0 to 65535, waits for n + 1 ticks of S9's clock,
+			which counts sixtieths to 65535 and starts again, so the ticks
+			between reads are added up; YIELD lets other jobs run meanwhile
+		*/
+		emit("_SLEEP\n\tEXT(S2, 'FLOOR \\eR0 \\eR0')\n\tTST(R0)\n\tBRN(_ILLQUAN)\n");
+		emit("\tSET(R1, 65535)\n\tCMR(R0, R1)\n\tBRG(_ILLQUAN)\n");
+		emit("\tEXT(S9, 'TICKS \\eR1')\n\tSET(R2, 0)\n");
+		emit("_SLEEP1\n\tEXT(S9, 'YIELD')\n\tEXT(S9, 'TICKS \\eR3')\n\tSUB(R4, R3, R1)\n");
+		emit("\tTST(R4)\n\tBRP(_SLEEP2)\n\tBRZ(_SLEEP2)\n\tSET(R5, 65536)\n\tADD(R4, R4, R5)\n");
+		emit("_SLEEP2\n\tADD(R2, R2, R4)\n\tCPR(R1, R3)\n\tCMR(R2, R0)\n");
+		emit("\tBRL(_SLEEP1)\n\tBRE(_SLEEP1)\n\tRTN\n");
+	}
 	if (used_illegal)
 		emit("_ILLQUAN\n\tEXT(S9, 'ABORT ?ILLEGAL QUANTITY ERROR')\n");
 	if (used_read) {

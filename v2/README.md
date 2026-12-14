@@ -340,11 +340,14 @@ _1	EXT(S9, 'YIELD')
 ```
 EXT(S9, 'ABORT balance is negative: \eD0')
 EXT(S9, 'YIELD')
+EXT(S9, 'TICKS \eR0')
 ```
 
 `ABORT` stops the job. The optional message after it follows the rules for S1. `cmn` prints `prog.cbc: abort at 000C: balance is negative: -5.000` to stderr and exits with status 3, unless another job had a run-time error.
 
 `YIELD` ends the job's turn, so the other jobs run before it carries on with the next instruction. With one job, it does nothing. See [Jobs](#jobs). The VM returns `CMN_ABORT` and leaves the message in `vm->message`. A host prints it with `cmn_print()` (`src/system.h`).
+
+`TICKS \eRn` sets `Rn` to the clock, in sixtieths of a second, from 0 to 65535 and then 0 again, so a program measures time by subtracting two readings (adding 65536 to a negative difference). On the Commander X16 it is the KERNAL's clock, as S5 uses, counting from when `cmn` started: cc65's start-up code sets it to 0. Elsewhere there's no clock to read, so `TICKS` is simulated: it starts at 0 and each reading is a sixtieth later than the one before, the same from one run to the next, so a program that waits for the clock still ends. It leaves the flags unchanged.
 
 ### Devices
 
@@ -413,8 +416,9 @@ The Commander X16's graphics and sound statements are translated to [S4](#s4-gra
 | `PSGINIT` | Every voice silent, a square wave, at volume 63 |
 | `PSGFREQ voice,Hz`, `PSGNOTE voice,note`, `PSGVOL voice,volume` | Set the voice's frequency, note or volume and leave it playing, as on the X16. A note is the octave (0 to 7) times 16 plus the note from 1 (C) to 12 (B), as in `$4A`, concert A; 0 releases it, and 13 to 15 do nothing. Frequency 0 releases the note too. Each voice's volume starts at 63. |
 | `PSGWAV voice,w` | 0 to 63 a pulse with that width (63 is a square wave), 64 to 127 sawtooth, 128 to 191 triangle, 192 to 255 noise |
+| `SLEEP [n]` | Waits for n + 1 ticks of S9's `TICKS` clock (sixtieths of a second), n from 0 to 65535, or else `?ILLEGAL QUANTITY ERROR`. `SLEEP` alone is `SLEEP 0`. Other jobs run meanwhile. Off the X16, where the clock is simulated, it takes n + 1 readings of the clock, without waiting. |
 
-A voice outside 0 to 15, or a note, volume or waveform out of its range, stops the job with `?ILLEGAL QUANTITY ERROR`. Each voice's frequency and volume are kept in data cells of the program, `PSG_F` and `PSG_V`, so that `PSGVOL` can play the voice's note again. There's no `SLEEP`, so time notes with `FOR` loops, as the X16's own examples do; a loop runs at the interpreter's speed, not BASIC's. `OVAL`, `RING`, `PSGPAN`, `PSGPLAY`, `PSGCHORD` and `SLEEP` are errors, and the X16's other statements are not translated.
+A voice outside 0 to 15, or a note, volume or waveform out of its range, stops the job with `?ILLEGAL QUANTITY ERROR`. Each voice's frequency and volume are kept in data cells of the program, `PSG_F` and `PSG_V`, so that `PSGVOL` can play the voice's note again. Time notes with `SLEEP`: a `FOR` loop, as in some of the X16's own examples, runs at the interpreter's speed, not BASIC's. `OVAL`, `RING`, `PSGPAN`, `PSGPLAY` and `PSGCHORD` are errors, and the X16's other statements are not translated.
 
 Two extensions, not in BASIC V2, reach [Sharing](#sharing) between jobs:
 
