@@ -39,6 +39,8 @@ On the X16, run `RUN:REM PROG.CBC` (or `RUN:REM -J JOBS.LST`, see [Jobs](#jobs))
 - `#Screen text`: once the steps are done, the console must have shown the text, such as an error message (from the emulator's `-echo`)
 - `#NoMessages`: run without `CMN.MSG`
 
+A test may also be a `.bas` program, translated with `cmbasic` first, with its directives in `REM` statements. The checks that come after the steps (`#Pixel`, `#Sound` and `#Screen`) wait for each program to end, when BASIC says `READY.`.
+
 Programs that are only part of another test go in `tests/x16/parts/`. Likewise for `tests/run.sh`, `#Job file.cmn` and `#Job @list` (a job list passed with `-j`; relative to `tests/`, by convention in `tests/parts/`) add jobs.
 
 `cmn` exits with status 0 if every job ended at `ESC`, 1 for usage or file problems (and then no job runs), 2 if a job had a run-time error, and otherwise 3 if a job stopped with `S9 ABORT`. Errors and abort messages are reported on stderr with the job's name and program counter.
@@ -384,7 +386,7 @@ EXT(S0, 'SHR STAGE-1.DONE')              ; U if it isn't there
 
     bin/cmbasic prog.bas && bin/cmnc -o prog.cbc prog.cmn && bin/cmn prog.cbc
 
-Lines are crunched as BASIC V2 does: keywords are found anywhere outside strings, `REM` and `DATA`, so `TOTAL` reads as `TO TAL`, spaces are ignored, `?` is `PRINT`, and only the first two characters of a variable name count.
+Lines are crunched as BASIC V2 does: keywords are found anywhere outside strings, `REM` and `DATA`, so `TOTAL` reads as `TO TAL`, spaces are ignored, `?` is `PRINT`, and only the first two characters of a variable name count. Of the X16's own keywords, only those of its graphics and sound statements below are crunched (after V2's, as on the X16), so a name such as `LINES` reads as `LINE S`.
 
 | Translated | Notes |
 |---|---|
@@ -400,6 +402,19 @@ Lines are crunched as BASIC V2 does: keywords are found anywhere outside strings
 | `GOTO`, `GO TO`, `GOSUB`, `RETURN`, `ON ... GOTO/GOSUB`, `END`, `STOP` | |
 | `FOR ... TO ... [STEP ...]`, `NEXT [v, ...]` | Each `NEXT` must close the innermost open `FOR` in the program text. |
 | `READ`, `DATA`, `RESTORE`, `REM` | `DATA` holds numbers. Reading past the end stops with `?OUT OF DATA ERROR`. |
+
+The Commander X16's graphics and sound statements are translated to [S4](#s4-graphics) and [S5](#s5-sound), with X16 BASIC's syntax. They work on the X16 alone: elsewhere they draw and play nothing, as S4 and S5 do.
+
+| Translated | Notes |
+|---|---|
+| `SCREEN mode` | The mode must be a constant: `$80` (128) for the graphics screen, or a text mode from 0 to 11, which goes back to the text mode in use before rather than to that mode. |
+| `PSET x,y,c`, `LINE x1,y1,x2,y2,c`, `FRAME x1,y1,x2,y2,c`, `RECT x1,y1,x2,y2,c` | S4's operations of the same names. The colour is required. A value out of range, as for S4, is a run-time error ("argument out of range"). |
+| `CHAR x,y,c,"text"` | The text must be a string in quotes, since there are no string variables. Characters other than printable ASCII, such as the X16's codes for bold or underline, show as `?`. |
+| `PSGINIT` | Every voice silent, a square wave, at volume 63 |
+| `PSGFREQ voice,Hz`, `PSGNOTE voice,note`, `PSGVOL voice,volume` | Set the voice's frequency, note or volume and leave it playing, as on the X16. A note is the octave (0 to 7) times 16 plus the note from 1 (C) to 12 (B), as in `$4A`, concert A; 0 releases it, and 13 to 15 do nothing. Frequency 0 releases the note too. Each voice's volume starts at 63. |
+| `PSGWAV voice,w` | 0 to 63 a pulse with that width (63 is a square wave), 64 to 127 sawtooth, 128 to 191 triangle, 192 to 255 noise |
+
+A voice outside 0 to 15, or a note, volume or waveform out of its range, stops the job with `?ILLEGAL QUANTITY ERROR`. Each voice's frequency and volume are kept in data cells of the program, `PSG_F` and `PSG_V`, so that `PSGVOL` can play the voice's note again. There's no `SLEEP`, so time notes with `FOR` loops, as the X16's own examples do; a loop runs at the interpreter's speed, not BASIC's. `OVAL`, `RING`, `PSGPAN`, `PSGPLAY`, `PSGCHORD` and `SLEEP` are errors, and the X16's other statements are not translated.
 
 Two extensions, not in BASIC V2, reach [Sharing](#sharing) between jobs:
 
