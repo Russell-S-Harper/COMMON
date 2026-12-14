@@ -24,10 +24,11 @@ translated with bin/cmbasic first, they go in REM statements):
     ; #Screen <text>      once the steps are done, the console must have
                           shown text (the emulator's -echo), e.g. an error
     ; #NoMessages         run without CMN.MSG beside CMN.PRG
-    ; #Sound <from> <to> <Hz>  once the steps are done, the sound from and
-                          to those times (seconds from the first sound)
-                          must have that pitch, within 2%, or with 0 be
-                          silent; the sound is recorded with -wav
+    ; #Sound <from> <to> <Hz> [left|right]  once the steps are done, the
+                          sound from and to those times (seconds from the
+                          first sound), on the left channel unless right
+                          is given, must have that pitch, within 2%, or
+                          with 0 be silent; the sound is recorded with -wav
 
 The emulator runs without a window or sound and is shut down when the
 test ends. X16EMU names the emulator directory, by default
@@ -95,14 +96,14 @@ def screen(path):
 def sounds(path):
     found = []
     for line in open(path, encoding="utf-8"):
-        m = re.search(r"(?:;|REM)\s*#Sound ([\d.]+) ([\d.]+) ([\d.]+)\b", line)
+        m = re.search(r"(?:;|REM)\s*#Sound ([\d.]+) ([\d.]+) ([\d.]+)\b(?: (left|right)\b)?", line)
         if m:
-            found.append(tuple(float(g) for g in m.groups()))
+            found.append(tuple(float(g) for g in m.groups()[:3]) + (m.group(4) == "right",))
     return found
 
 
 def check_sounds(wav, wanted):
-    """Loudness and pitch (from rising zero crossings) of the left channel"""
+    """Loudness and pitch (from rising zero crossings) of a channel"""
     import struct
     d = open(wav, "rb").read()
     channels = struct.unpack("<H", d[22:24])[0]
@@ -110,8 +111,9 @@ def check_sounds(wav, wanted):
     # the emulator was stopped mid-recording: take every sample there is
     i = d.index(b"data") + 8
     n = (len(d) - i) // (2 * channels)
-    x = struct.unpack("<%dh" % (n * channels), d[i:i + 2 * n * channels])[::channels]
-    for start, end, hz in wanted:
+    every = struct.unpack("<%dh" % (n * channels), d[i:i + 2 * n * channels])
+    for start, end, hz, right in wanted:
+        x = every[1 if right and channels > 1 else 0::channels]
         part = x[int(start * rate):int(end * rate)]
         if len(part) < int(end * rate) - int(start * rate):
             return "sound %g-%g: the recording is too short" % (start, end)
@@ -120,7 +122,7 @@ def check_sounds(wav, wanted):
         rising = sum(1 for p, q in zip(part, part[1:]) if p < mean <= q)
         got = rising / (end - start) if rms >= 50 else 0
         if (hz == 0) != (got == 0) or abs(got - hz) > 0.02 * hz:
-            return "sound %g-%g: expected %g Hz, found %.1f" % (start, end, hz, got)
+            return "sound %g-%g%s: expected %g Hz, found %.1f" % (start, end, " right" if right else "", hz, got)
     return None
 
 

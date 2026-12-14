@@ -1,0 +1,3 @@
+RCD(T)
+	EXT(S5, 'PAN \eR0')	; #CompileError bad format in string for S5
+END(T)

@@ -35,7 +35,7 @@ On the X16, run `RUN:REM PROG.CBC` (or `RUN:REM -J JOBS.LST`, see [Jobs](#jobs))
 - `#Then file.cmn`, which runs another program afterwards in the same machine, as `tests/x16/shr.cmn` does to check that `SHR` values carry over
 - `#Job file.cmn`, a further job run alongside, and `#JobList file`, a list of `.cmn` files run as jobs through a job list, as `tests/x16/many.cmn` does to fill all 62 banks for jobs
 - `#Pixel x y rgb`: once the steps are done, the screen's pixel at x, y must have colour rgb (three hex digits, as VERA's palette holds them). The screen is recorded with the emulator's `-gif`, and reading it needs Python's PIL.
-- `#Sound from to Hz`: once the steps are done, the sound between those times (in seconds from the first sound) must have that pitch, within 2%, or be silent for 0. The sound is recorded with the emulator's `-wav`.
+- `#Sound from to Hz [left|right]`: once the steps are done, the sound between those times (in seconds from the first sound), on the left channel unless `right` is given, must have that pitch, within 2%, or be silent for 0. The sound is recorded with the emulator's `-wav`.
 - `#Screen text`: once the steps are done, the console must have shown the text, such as an error message (from the emulator's `-echo`)
 - `#NoMessages`: run without `CMN.MSG`
 
@@ -313,6 +313,7 @@ Only the Commander X16 has a screen. Elsewhere, S4 checks its arguments and draw
 EXT(S5, 'TONE \eR1 \eR2 \eR3')          ; voice R1's waveform R2 and pulse width R3
 EXT(S5, 'PLAY \eR1 \eR2 \eR3 \eR4')     ; voice R1: R2 Hz at volume R3 for R4 seconds
 EXT(S5, 'BUSY \eR0 \eR1')               ; R0 = 1 while voice R1's note plays, else 0
+EXT(S5, 'PAN \eR1 \eR2')                ; voice R1's later notes: R2 1 left, 2 right, 3 both
 ```
 
 Sound comes from the 16 voices, 0 to 15, of the X16's programmable sound generator (VERA's PSG). As with the screen, every job may use every voice: a program that shares them keeps to its own. The operation comes first, then `\eRn` references. Each value except `PLAY`'s frequency and duration is `int()` of the register. A value out of range, including a negative or invalid one, is a run-time error. The operations leave the flags unchanged.
@@ -320,8 +321,9 @@ Sound comes from the 16 voices, 0 to 15, of the X16's programmable sound generat
 | Operation | Result |
 |---|---|
 | `TONE \eRv \eRw \eRp` | Set voice `Rv`'s waveform, `Rw`: 0 pulse, 1 sawtooth, 2 triangle, 3 noise; and its pulse width `Rp`, 0 to 63, where 63 is a square wave. For sawtooth and triangle it changes the wave's shape, and noise ignores it. After a reset, every voice is a square wave. `TONE` takes effect at once, on a note already playing too. |
-| `PLAY \eRv \eRf \eRl \eRd` | Play `Rf` Hz on voice `Rv`, from 0 to 24414, fractions included, at volume `Rl`, 0 to 63 (on a logarithmic scale; 0 is silent), on both left and right, for `Rd` seconds, 0 to 1000. It returns at once, and the note ends by itself. The duration is rounded up to sixtieths of a second, the X16's clock. 0 seconds plays until the next `PLAY` on the voice. |
+| `PLAY \eRv \eRf \eRl \eRd` | Play `Rf` Hz on voice `Rv`, from 0 to 24414, fractions included, at volume `Rl`, 0 to 63 (on a logarithmic scale; 0 is silent), on the voice's sides (see `PAN`), for `Rd` seconds, 0 to 1000. It returns at once, and the note ends by itself. The duration is rounded up to sixtieths of a second, the X16's clock. 0 seconds plays until the next `PLAY` on the voice. |
 | `BUSY \eRr \eRv` | `Rr` is 1 while voice `Rv` plays a note with a duration, else 0 |
+| `PAN \eRv \eRp` | Set the sides voice `Rv` plays on, `Rp`: 1 left, 2 right, 3 both, 0 neither. After a reset, every voice plays on both. It takes effect from the voice's next `PLAY`, so to move a note already playing, play it again. |
 
 A program plays a tune by playing a note, then waiting for it with `BUSY` and `S9 YIELD`, which lets the other jobs run meanwhile:
 
@@ -413,16 +415,17 @@ The Commander X16's graphics and sound statements are translated to [S4](#s4-gra
 | `SCREEN mode` | The mode must be a constant: `$80` (128) for the graphics screen, or a text mode from 0 to 11, which goes back to the text mode in use before rather than to that mode. |
 | `PSET x,y,c`, `LINE x1,y1,x2,y2,c`, `FRAME x1,y1,x2,y2,c`, `RECT x1,y1,x2,y2,c` | S4's operations of the same names. The colour is required. A value out of range, as for S4, is a run-time error ("argument out of range"). |
 | `CHAR x,y,c,"text"` | The text must be a string in quotes, since there are no string variables. Characters other than printable ASCII, such as the X16's codes for bold or underline, show as `?`. |
-| `PSGINIT` | Every voice silent, a square wave, at volume 63 |
+| `PSGINIT` | Every voice silent, a square wave, on both sides, at volume 63 |
 | `PSGFREQ voice,Hz`, `PSGNOTE voice,note`, `PSGVOL voice,volume` | Set the voice's frequency, note or volume and leave it playing, as on the X16. A note is the octave (0 to 7) times 16 plus the note from 1 (C) to 12 (B), as in `$4A`, concert A; 0 releases it, and 13 to 15 do nothing. Frequency 0 releases the note too. Each voice's volume starts at 63. |
 | `PSGWAV voice,w` | 0 to 63 a pulse with that width (63 is a square wave), 64 to 127 sawtooth, 128 to 191 triangle, 192 to 255 noise |
+| `PSGPAN voice,p` | 1 left, 2 right, 3 both. It applies at once, to a note already playing too, by playing the voice again. |
 | `PSGPLAY voice,"string"` | Plays the string's notes on the voice and returns when they end; see below |
 | `PSGCHORD voice,"string"` | Starts the string's notes together, the first on the voice and each one after on the next voice, voice 0 following 15, and returns at once, leaving them playing; `R` releases its voice |
 | `SLEEP [n]` | Waits for n + 1 ticks of S9's `TICKS` clock (sixtieths of a second), n from 0 to 65535, or else `?ILLEGAL QUANTITY ERROR`. `SLEEP` alone is `SLEEP 0`. Other jobs run meanwhile. Off the X16, where the clock is simulated, it takes n + 1 readings of the clock, without waiting. |
 
-A voice outside 0 to 15, or a note, volume or waveform out of its range, stops the job with `?ILLEGAL QUANTITY ERROR`. Each voice's frequency and volume are kept in data cells of the program, `PSG_F` and `PSG_V`, so that `PSGVOL` can play the voice's note again. Time notes with `SLEEP`: a `FOR` loop, as in some of the X16's own examples, runs at the interpreter's speed, not BASIC's. `OVAL`, `RING` and `PSGPAN` are errors, and the X16's other statements are not translated.
+A voice outside 0 to 15, or a note, volume, waveform or panning out of its range, stops the job with `?ILLEGAL QUANTITY ERROR`. Each voice's frequency and volume are kept in data cells of the program, `PSG_F` and `PSG_V`, so that `PSGVOL` can play the voice's note again. Time notes with `SLEEP`: a `FOR` loop, as in some of the X16's own examples, runs at the interpreter's speed, not BASIC's. `OVAL` and `RING` are errors, and the X16's other statements are not translated.
 
-`PSGPLAY`'s and `PSGCHORD`'s string is the X16's music language: notes `A` to `G`, each with `+` or `-`, a length and up to two dots, `R` for a rest, and `O` (octave 0 to 7), `>`, `<`, `L` (length and dots), `T` (tempo, 1 to 255 quarter notes a minute), `S` (spacing, 0 to 7: a note sounds for (8 - S) / 8 of its length), `V` (volume, 0 to 63) and `I` (waveform, as `PSGWAV`). The tempo, octave, length and spacing carry over from one statement to the next, `PSGPLAY` or `PSGCHORD`, and `PSGINIT` resets them to `T120 O4 L4 S1`. `K` and unknown characters are ignored, as on the X16; `P` (panning) is an error, since S5 has none. The string must be in quotes, because there are no string variables. `cmbasic` checks it and turns it into data cells, one a token, and a subroutine in the program plays them. In a chord, lengths and settings other than the octave, volume and waveform make no difference to the notes, but they still carry over, and `V` and `I` apply to the voice of the next note. In `PSGPLAY`, each note's end is counted from the start of the string in S9's sixtieths, keeping fractions, so the notes keep time while other jobs run between them. A sharp B or a flat C beyond octaves 0 to 7 is silent. Off the X16 the notes are checked but not heard, and the clock is simulated.
+`PSGPLAY`'s and `PSGCHORD`'s string is the X16's music language: notes `A` to `G`, each with `+` or `-`, a length and up to two dots, `R` for a rest, and `O` (octave 0 to 7), `>`, `<`, `L` (length and dots), `T` (tempo, 1 to 255 quarter notes a minute), `S` (spacing, 0 to 7: a note sounds for (8 - S) / 8 of its length), `V` (volume, 0 to 63), `I` (waveform, as `PSGWAV`) and `P` (panning, as `PSGPAN`). The tempo, octave, length and spacing carry over from one statement to the next, `PSGPLAY` or `PSGCHORD`, and `PSGINIT` resets them to `T120 O4 L4 S1`. `K` and unknown characters are ignored, as on the X16. The string must be in quotes, because there are no string variables. `cmbasic` checks it and turns it into data cells, one a token, and a subroutine in the program plays them. In a chord, lengths and settings other than the octave, volume and waveform make no difference to the notes, but they still carry over, and `V`, `I` and `P` apply to the voice of the next note. In `PSGPLAY`, each note's end is counted from the start of the string in S9's sixtieths, keeping fractions, so the notes keep time while other jobs run between them. A sharp B or a flat C beyond octaves 0 to 7 is silent. Off the X16 the notes are checked but not heard, and the clock is simulated.
 
 Two extensions, not in BASIC V2, reach [Sharing](#sharing) between jobs:
 

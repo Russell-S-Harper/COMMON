@@ -1374,6 +1374,8 @@ static int graphics(CMN_VM *vm, const char *s)
 static uint16_t note_start[VOICES], note_length[VOICES];
 /* whether any voice was played, and whether a note has a duration */
 static uint8_t played, timed;
+/* each voice's right and left bits, inverted: 0, both, after a reset */
+static uint8_t unpan[VOICES];
 
 /* Write PSG registers from r on: 4 * voice + 0 to 3 */
 static void psg(uint8_t r)
@@ -1414,11 +1416,12 @@ static const OPERATION sound_operations[] = {
 	{"TONE", 0, 3, 0},
 	{"PLAY", 0, 4, 1},
 	{"BUSY", 0, 2, 2},
+	{"PAN", 0, 2, 3},
 	{0, 0, 0, 0}
 };
 
 /* Limits of the arguments below 320, or 0 for one checked separately */
-static const uint8_t sound_limits[][4] = {{VOICES, 4, 64}, {VOICES, 0, 64, 0}, {0, VOICES}};
+static const uint8_t sound_limits[][4] = {{VOICES, 4, 64}, {VOICES, 0, 64, 0}, {0, VOICES}, {VOICES, 4}};
 
 static int sound(CMN_VM *vm, const char *s)
 {
@@ -1437,6 +1440,13 @@ static int sound(CMN_VM *vm, const char *s)
 	for (i = 0; i < op->args; ++i)
 		if ((limit = sound_limits[code][i]) != 0 && (v[i] = screen_value(r[regs[i]])) >= limit)
 			return CMN_E_RANGE;
+	if (code == 3) {
+#ifdef __CX16__
+		/* for the voice's next PLAY */
+		unpan[*v] = (uint8_t)((v[1] ^ 3) << 6);
+#endif
+		return CMN_CONTINUE;
+	}
 	if (code == 2) {
 #ifdef __CX16__
 		cmn_sound(0);
@@ -1468,7 +1478,7 @@ static int sound(CMN_VM *vm, const char *s)
 	psg(4 * *v);
 	VERA.data0 = (uint8_t)f;
 	VERA.data0 = (uint8_t)(f >> 8);
-	VERA.data0 = (uint8_t)(0xC0 | v[2]);
+	VERA.data0 = (uint8_t)((0xC0 ^ unpan[*v]) | v[2]);
 #endif
 	return CMN_CONTINUE;
 }
