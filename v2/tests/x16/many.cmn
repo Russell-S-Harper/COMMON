@@ -1,5 +1,6 @@
-; Every bank in use: this job and 62 more, from a list, fill the 63 banks
-; above bank 0 of a 512K X16. Each of the others adds one to COUNT.
+; Every bank in use: this job and 61 more, from a list, fill the 62 banks
+; for jobs on a 512K X16 (bank 0 is the KERNAL's, and the last holds
+; CMN.MSG). Each of the others adds one to COUNT.
 
 ; #JobList parts/many.lst
 
@@ -8,6 +9,6 @@ RCD(T)
 	EXT(S1, 'SHR COUNT \eD0')
 	EXT(S9, 'YIELD')
 	EXT(S0, 'SHR COUNT \eD0')
-	EXT(S1, 'DEV VIA2 count \eD0')			; #DevExpect count 62.000
+	EXT(S1, 'DEV VIA2 count \eD0')			; #DevExpect count 61.000
 	ESC
 END(T)

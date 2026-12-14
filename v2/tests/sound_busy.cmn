@@ -1,0 +1,4 @@
+RCD(T)
+	SET(R1, -1)
+	EXT(S5, 'BUSY \eR0 \eR1')	; #ExpectError argument out of range
+END(T)

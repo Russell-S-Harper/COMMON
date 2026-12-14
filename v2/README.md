@@ -13,7 +13,7 @@ A rewrite of v1 in portable C. Like v1, it is a small interpreted byte-code lang
     make            # bin/cmnc (compiler), bin/cmn (interpreter), bin/cmbasic (BASIC translator)
     make test       # number library check, then every tests/*.cmn and tests/*.bas
     make portable   # fail if any source uses 64-bit or floating point types
-    make cx16       # bin/CMN.PRG, the interpreter for the Commander X16 (cc65)
+    make cx16       # bin/CMN.PRG, the interpreter for the Commander X16 (cc65), and bin/CMN.MSG, its messages
     make test6502   # number.c checked on the 6502, then the test suite on a 6502 build of cmn, in cc65's sim65,
                     # with the X16's 1 KB C stack, checked for overflow
     make testx16    # tests/x16/*.cmn on bin/CMN.PRG in the X16 emulator, over VIA2
@@ -26,16 +26,54 @@ A rewrite of v1 in portable C. Like v1, it is a small interpreted byte-code lang
 
 The cc65 targets use `CC65_HOME`, which defaults to `~/Workspace/tools/cc65` and must hold `bin/`, `include/`, `lib/` and `cfg/`. Override it with `make cx16 CC65_HOME=/opt/cc65`. Only the interpreter is built for 6502 targets: compile programs with `bin/cmnc` on the host and copy the `.cbc` files over, since byte code is portable. Build with `-DCMN_NO_CLOCK` for a target without a clock. Log timestamps are then `0000-00-00T00:00:00`.
 
+Copy `bin/CMN.PRG` and `bin/CMN.MSG` to the X16. `CMN.MSG` holds the interpreter's messages, which don't fit in the X16's low RAM: `cmn` reads it at start-up into a bank of extended memory of its own. Without it, or with one from another version of `cmn` (`cmn` checks its size), programs run as usual, but an error shows only its number, as in `error 10` (see [Error numbers](#error-numbers)).
+
 On the X16, run `RUN:REM PROG.CBC` (or `RUN:REM -J JOBS.LST`, see [Jobs](#jobs)) after `LOAD "CMN.PRG"`. Load `CMN.PRG` again before each run: like any cc65 program, it can't be run a second time without loading it. Options may be typed in upper case (`-T`). The screen is switched to ISO mode, so it shows ASCII as is. Log timestamps come from the X16's clock, which has no time zone: set it to the local time you want in the log. In the emulator, `-rtc` sets it from the host's local time.
 
 `make testx16` needs the X16 emulator with VIA2 socket support (x16-emulator PR #376). `X16EMU` names its directory, by default `~/Workspace/tools/x16-emulator`. `tests/x16/run.py` compiles each test, starts the emulator with no window or sound, plays the host side of the VIA2 conversation, and shuts the emulator down. Its directives are:
 - `#DevExpect line` (a message the X16 sends), `#DevSend line` (a line sent back) and `#DevPause seconds`, taken in source order
 - `#Then file.cmn`, which runs another program afterwards in the same machine, as `tests/x16/shr.cmn` does to check that `SHR` values carry over
-- `#Job file.cmn`, a further job run alongside, and `#JobList file`, a list of `.cmn` files run as jobs through a job list, as `tests/x16/many.cmn` does to fill all 63 banks
+- `#Job file.cmn`, a further job run alongside, and `#JobList file`, a list of `.cmn` files run as jobs through a job list, as `tests/x16/many.cmn` does to fill all 62 banks for jobs
+- `#Pixel x y rgb`: once the steps are done, the screen's pixel at x, y must have colour rgb (three hex digits, as VERA's palette holds them). The screen is recorded with the emulator's `-gif`, and reading it needs Python's PIL.
+- `#Sound from to Hz`: once the steps are done, the sound between those times (in seconds from the first sound) must have that pitch, within 2%, or be silent for 0. The sound is recorded with the emulator's `-wav`.
+- `#Screen text`: once the steps are done, the console must have shown the text, such as an error message (from the emulator's `-echo`)
+- `#NoMessages`: run without `CMN.MSG`
 
 Programs that are only part of another test go in `tests/x16/parts/`. Likewise for `tests/run.sh`, `#Job file.cmn` and `#Job @list` (a job list passed with `-j`; relative to `tests/`, by convention in `tests/parts/`) add jobs.
 
 `cmn` exits with status 0 if every job ended at `ESC`, 1 for usage or file problems (and then no job runs), 2 if a job had a run-time error, and otherwise 3 if a job stopped with `S9 ABORT`. Errors and abort messages are reported on stderr with the job's name and program counter.
+
+### Error numbers
+
+On the X16 without `CMN.MSG`, an error shows its number. The numbers are those of `src/vm.h`:
+
+| Number | Message |
+|---|---|
+| 2 | bad byte code file |
+| 3 | out of memory |
+| 4 | program counter out of range |
+| 5 | bad register |
+| 6 | register stack overflow |
+| 7 | register stack underflow |
+| 8 | subroutine nesting too deep |
+| 9 | return without subroutine |
+| 10 | division by zero |
+| 11 | invalid operand (after overflow) |
+| 12 | data index out of range |
+| 13 | string offset out of range |
+| 14 | undefined function |
+| 15 | bad format in string |
+| 16 | input/output error |
+| 17 | unknown operation in string |
+| 19 | cannot open data file |
+| 20 | cannot open log file |
+| 21 | unknown device in string |
+| 22 | device not available |
+| 23 | bad tag in string |
+| 24 | shared area full |
+| 26 | program too large for a job |
+| 27 | argument out of range |
+| 28 | graphics screen not on |
 
 ## Jobs
 
@@ -43,7 +81,7 @@ Programs that are only part of another test go in `tests/x16/parts/`. Likewise f
 
     cmn MAIN.CBC STAGE1.CBC -j MORE.LST
 
-- **Memory:** each job has a block of 8192 bytes to itself. On the Commander X16 that's one bank of extended memory, so up to 63 jobs fit in a 512K machine, and main RAM is left to the interpreter. Elsewhere it's memory from `malloc`, with the same size and layout, so a program fits in a job on every target or on none.
+- **Memory:** each job has a block of 8192 bytes to itself. On the Commander X16 that's one bank of extended memory, so up to 62 jobs fit in a 512K machine (bank 0 is the KERNAL's, and the last holds `CMN.MSG`), and main RAM is left to the interpreter. Elsewhere it's memory from `malloc`, with the same size and layout, so a program fits in a job on every target or on none.
 - **Job size:** the first 1536 bytes of a block hold the job's state (registers, stacks), leaving 6656 bytes for the program. A program needs its file size, rounded up to a multiple of 4, plus 4 bytes per data cell. `cmnc` rejects a program that needs more ("program too large for a job"), and `cmnc -l` shows the size, as in `job: 1234 of 6656 bytes`. A program too large for one job is split into several, which pass values on with `SHR`.
 - **Job lists:** `-j file` names a file listing jobs one per line, at most 39 characters each. It can appear anywhere among the jobs, more than once. Blank lines and lines starting with `;` are skipped. A BASIC line on the X16 holds 80 characters, so a list is how to run more than a few jobs there.
 - **Loading:** every job is loaded before any runs. A file that can't be read or loaded stops `cmn` with status 1.
@@ -267,6 +305,34 @@ The operation comes first, then `\eRn` references. Each value is `int()` of the 
 
 Only the Commander X16 has a screen. Elsewhere, S4 checks its arguments and draws nothing, so a program that draws can still be tested on a host. On the X16, S4 calls the KERNAL's graphics routines, in ROM, and draws a filled rectangle a row at a time. A program that ends with the graphics screen on leaves it on: `SCREEN 0` puts the text back.
 
+### S5: sound
+
+```
+EXT(S5, 'TONE \eR1 \eR2 \eR3')          ; voice R1's waveform R2 and pulse width R3
+EXT(S5, 'PLAY \eR1 \eR2 \eR3 \eR4')     ; voice R1: R2 Hz at volume R3 for R4 seconds
+EXT(S5, 'BUSY \eR0 \eR1')               ; R0 = 1 while voice R1's note plays, else 0
+```
+
+Sound comes from the 16 voices, 0 to 15, of the X16's programmable sound generator (VERA's PSG). As with the screen, every job may use every voice: a program that shares them keeps to its own. The operation comes first, then `\eRn` references. Each value except `PLAY`'s frequency and duration is `int()` of the register. A value out of range, including a negative or invalid one, is a run-time error. The operations leave the flags unchanged.
+
+| Operation | Result |
+|---|---|
+| `TONE \eRv \eRw \eRp` | Set voice `Rv`'s waveform, `Rw`: 0 pulse, 1 sawtooth, 2 triangle, 3 noise; and its pulse width `Rp`, 0 to 63, where 63 is a square wave. For sawtooth and triangle it changes the wave's shape, and noise ignores it. After a reset, every voice is a square wave. `TONE` takes effect at once, on a note already playing too. |
+| `PLAY \eRv \eRf \eRl \eRd` | Play `Rf` Hz on voice `Rv`, from 0 to 24414, fractions included, at volume `Rl`, 0 to 63 (on a logarithmic scale; 0 is silent), on both left and right, for `Rd` seconds, 0 to 1000. It returns at once, and the note ends by itself. The duration is rounded up to sixtieths of a second, the X16's clock. 0 seconds plays until the next `PLAY` on the voice. |
+| `BUSY \eRr \eRv` | `Rr` is 1 while voice `Rv` plays a note with a duration, else 0 |
+
+A program plays a tune by playing a note, then waiting for it with `BUSY` and `S9 YIELD`, which lets the other jobs run meanwhile:
+
+```
+	EXT(S5, 'PLAY \eR1 \eR2 \eR3 \eR4')
+_1	EXT(S9, 'YIELD')
+	EXT(S5, 'BUSY \eR0 \eR1')
+	TST(R0)
+	BRP(_1)
+```
+
+`cmn` ends notes between turns, so a note lasts at least its duration and at most a turn longer. When every job has ended, `cmn` silences every voice. Only the Commander X16 has sound. Elsewhere, S5 checks its arguments and plays nothing, and `BUSY` is always 0, so a tune's loop ends at once. The PSG sets frequencies in steps of 0.373 Hz, and `PLAY` takes the step at or below `Rf`.
+
 ### S9: control
 
 ```
@@ -310,7 +376,7 @@ EXT(S0, 'SHR STAGE-1.DONE')              ; U if it isn't there
 
 ### Slots
 
-`S0`–`S9` are functions 0–9. `S5`–`S8` are free, kept for categories such as sound. `EXT` of a slot with no function is a compile error. A host installs functions in `vm->fn[]`, and `cmn_system()` installs the standard ones. In the byte code, `EXT` is `fz`, where `z` is the slot.
+`S0`–`S9` are functions 0–9. `S6`–`S8` are free. `EXT` of a slot with no function is a compile error. A host installs functions in `vm->fn[]`, and `cmn_system()` installs the standard ones. In the byte code, `EXT` is `fz`, where `z` is the slot.
 
 ## BASIC
 

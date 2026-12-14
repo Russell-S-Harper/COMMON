@@ -230,6 +230,7 @@ int main(int argc, char **argv)
 	/* ISO mode: the screen shows ASCII as is */
 	putchar(0x0F);
 #endif
+	cmn_job_messages("CMN.MSG");
 
 	for (; i < argc && !problem; ++i) {
 		bad = argv[i];
@@ -251,6 +252,7 @@ int main(int argc, char **argv)
 		for (j = 0; j < jobs; ++j) {
 			if (!running[j])
 				continue;
+			cmn_sound(0);
 			job = (CMN_JOB *)cmn_job(j);
 			if (tracing) {
 				s = CMN_CONTINUE;
@@ -285,6 +287,7 @@ int main(int argc, char **argv)
 	}
 	fflush(stdout);
 
+	cmn_sound(1);
 	cmn_close_files();
 	cmn_job_release();
 	return status;

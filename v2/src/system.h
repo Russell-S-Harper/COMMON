@@ -13,4 +13,8 @@ int cmn_print(CMN_VM *vm, const char *s, FILE *f);
 void cmn_files(const char *log, const char *data);
 void cmn_close_files(void);
 
+/* End S5's notes whose time is up, or with end, silence every voice if
+   any was played; call between turns, and with end when all jobs have */
+void cmn_sound(int end);
+
 #endif /* SYSTEM_H */

@@ -1,0 +1,5 @@
+RCD(T)
+	SET(R1, 0)
+	SET(R2, 4)
+	EXT(S5, 'TONE \eR1 \eR2 \eR1')	; #ExpectError argument out of range
+END(T)

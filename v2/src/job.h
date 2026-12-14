@@ -31,4 +31,9 @@ uint8_t *cmn_job(int j);
 /* Release the blocks and restore the selected bank */
 void cmn_job_release(void);
 
+/* On the Commander X16, read the messages that cmn_error() gives from the
+   named file into a bank of their own; elsewhere they are built in. A
+   missing or wrong file leaves the messages as error numbers. */
+void cmn_job_messages(const char *name);
+
 #endif /* JOB_H */

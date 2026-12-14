@@ -1,4 +1,4 @@
 RCD(T)
 	SET(R0, 2)
-	EXT(S4, 'SCREEN \eR0')	; #ExpectError graphics argument out of range
+	EXT(S4, 'SCREEN \eR0')	; #ExpectError argument out of range
 END(T)
