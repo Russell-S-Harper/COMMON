@@ -19,7 +19,7 @@
 	ATN, LOG and EXP through the COMMON library in ../lib, which the
 	output includes with INC; CHR$, SPC and TAB in PRINT. The Commander
 	X16's graphics statements SCREEN (a constant mode), PSET, LINE, FRAME,
-	RECT and CHAR (a string literal), through S4, its sound statements
+	RECT, OVAL and CHAR (a string literal), through S4, its sound statements
 	PSGINIT, PSGFREQ, PSGNOTE, PSGVOL, PSGWAV, PSGPAN, PSGPLAY and
 	PSGCHORD (a string literal), through S5, and SLEEP, through S9's TICKS.
 
@@ -160,7 +160,7 @@ static FOR_LOOP loops[MAX_FOR];
 #define MAX_FOR_IDS	1024
 static char limit_cell[MAX_FOR_IDS + 1], step_cell[MAX_FOR_IDS + 1];
 static int nloops, for_ids, labels;
-static int used_read, used_badsub, used_shrbad, used_illegal, used_psg, used_sleep;
+static int used_read, used_badsub, used_shrbad, used_illegal, used_psg, used_sleep, used_oval;
 /* PSGPLAY strings, as cells (see play_statement), one string after another */
 static int32_t *play;
 static int nplay, play_strings;
@@ -350,12 +350,16 @@ static int accept(int t)
 
 static const char *token_name(int t)
 {
-	static char buf[8];
+	/* two, used in turn, so that one message can name two tokens */
+	static char bufs[2][4];
+	static int which;
+	char *buf;
 
 	if (t == T_END)
 		return "end of line";
 	if (t >= 256)
 		return keywords[t - 256];
+	buf = bufs[which ^= 1];
 	buf[0] = '\'';
 	buf[1] = (char)t;
 	buf[2] = '\'';
@@ -1275,7 +1279,8 @@ static void screen_statement(void)
 	emit("\tSET(R0, %d)\n\tEXT(S4, 'SCREEN \\eR0')\n", e->value == 128 * CMN_SCALE);
 }
 
-/* PSET, LINE, FRAME and RECT: n expressions into R0 up, for S4's operation */
+/* PSET, LINE, FRAME and RECT: n expressions into R0 up, for S4's
+   operation; with op "", OVAL's */
 static void draw_statement(const char *op, int n)
 {
 	char refs[32];
@@ -1288,7 +1293,56 @@ static void draw_statement(const char *op, int n)
 		value(expression(), i);
 		sprintf(refs + strlen(refs), " \\eR%d", i);
 	}
+	/* OVAL, with no operation, calls _OVAL with its values */
+	if (!*op) {
+		used_oval = 1;
+		emit("\tBRS(_OVAL)\n");
+		return;
+	}
 	emit("\tEXT(S4, '%s%s')\n", op, refs);
+}
+
+/*
+	OVAL x1,y1,x2,y2,colour: a filled oval in the box with those corners,
+	in either order, drawn by _OVAL a row at a time with S4's RECT (the
+	KERNAL's oval needs the carry, which C can't pass). In half pixels,
+	with the box W wide and H high, the row 2y = y1 + y2 + D has the
+	pixels x where (|2x - (x1 + x2)| + 1/2)^2 <= q = W^2 (H^2 - D^2) / H^2,
+	and at least the middle one or two. With no SQRT, which costs more
+	than all the rest: the rows are drawn in pairs, the top and bottom
+	inwards, so the span m = |2x - (x1 + x2)| only grows, by 2 while
+	v = (m + 2.5)^2 <= q, v going up by u = 4m + 14; E = H^2 - D^2 goes
+	up by G = 4H - 8, then 8 less each pair. q is ((E / H) W / H) W, each
+	division by a whole number, which is quick, and each value below
+	S2's 2147483. A corner off the screen is S4's error, as for RECT.
+*/
+static void oval_routine(void)
+{
+	/* corners as whole numbers, in order */
+	emit("_OVAL\n\tEXT(S2, 'FLOOR \\eR0 \\eR0')\n\tEXT(S2, 'FLOOR \\eR1 \\eR1')\n");
+	emit("\tEXT(S2, 'FLOOR \\eR2 \\eR2')\n\tEXT(S2, 'FLOOR \\eR3 \\eR3')\n");
+	emit("\tCMR(R0, R2)\n\tBRL(_OVAL1)\n\tCPR(R5, R0)\n\tCPR(R0, R2)\n\tCPR(R2, R5)\n");
+	emit("_OVAL1\n\tCMR(R1, R3)\n\tBRL(_OVAL2)\n\tCPR(R5, R1)\n\tCPR(R1, R3)\n\tCPR(R3, R5)\n");
+	/* W, and the middle one or two pixels: R5 to R6, m R9 */
+	emit("_OVAL2\n\tSUB(R9, R2, R0)\n\tINR(R9)\n\tSVD(R9, OVAL_W)\n\tDCR(R9)\n");
+	emit("\tSET(R8, 2)\n\tDIV(R9, R9, R8)\n\tEXT(S2, 'FLOOR \\eR9 \\eR9')\n");
+	emit("\tADD(R5, R0, R9)\n\tSUB(R6, R2, R9)\n\tSUB(R9, R6, R5)\n");
+	/* v = (m + 2.5)^2, u = 4m + 14 */
+	emit("\tSET(R8, 2.5)\n\tADD(R7, R9, R8)\n\tMUL(R7, R7, R7)\n");
+	emit("\tADD(R8, R9, R9)\n\tADD(R8, R8, R8)\n\tSET(R9, 14)\n\tADD(R8, R8, R9)\n");
+	/* H, E = 2H - 1 at the top, G = 4H - 8 */
+	emit("\tSUB(R2, R3, R1)\n\tINR(R2)\n\tSVD(R2, OVAL_H)\n\tADD(R0, R2, R2)\n\tDCR(R0)\n");
+	emit("\tADD(R9, R0, R0)\n\tSET(R2, 6)\n\tSUB(R9, R9, R2)\n\tSVD(R9, OVAL_G)\n");
+	/* each pair of rows, R1 and R3 */
+	emit("_OVAL3\n\tCMR(R1, R3)\n\tBRG(_OVAL6)\n\tLDD(R9, OVAL_H)\n\tDIV(R2, R0, R9)\n");
+	emit("\tLDD(R9, OVAL_W)\n\tMUL(R2, R2, R9)\n\tLDD(R9, OVAL_H)\n\tDIV(R2, R2, R9)\n");
+	emit("\tLDD(R9, OVAL_W)\n\tMUL(R2, R2, R9)\n");
+	emit("_OVAL4\n\tCMR(R7, R2)\n\tBRG(_OVAL5)\n\tDCR(R5)\n\tINR(R6)\n\tADD(R7, R7, R8)\n");
+	emit("\tSET(R9, 8)\n\tADD(R8, R8, R9)\n\tBRI(_OVAL4)\n");
+	emit("_OVAL5\n\tEXT(S4, 'RECT \\eR5 \\eR1 \\eR6 \\eR1 \\eR4')\n");
+	emit("\tEXT(S4, 'RECT \\eR5 \\eR3 \\eR6 \\eR3 \\eR4')\n\tINR(R1)\n\tDCR(R3)\n");
+	emit("\tLDD(R9, OVAL_G)\n\tADD(R0, R0, R9)\n\tSET(R2, 8)\n\tSUB(R9, R9, R2)\n");
+	emit("\tSVD(R9, OVAL_G)\n\tBRI(_OVAL3)\n_OVAL6\n\tRTN\n");
 }
 
 /* CHAR x,y,colour,"text", with the text a string literal */
@@ -2059,6 +2113,8 @@ static void statement(int next_label)
 			psg_statement("PSGPAN");
 			break;
 		case K_OVAL:
+			draw_statement("", 5);
+			break;
 		case K_RING:
 			fail("%s is not supported", token_name(t));
 			break;
@@ -2334,6 +2390,8 @@ static void write_data(FILE *f)
 			fprintf(f, "\tDEF(PSG_V%s%.0d, 63)\n", i ? "_" : "", i);
 		fprintf(f, "PSG_F\tRES(16)\n");
 	}
+	if (used_oval)
+		fprintf(f, "OVAL_W\tRES(1)\nOVAL_H\tRES(1)\nOVAL_G\tRES(1)\n");
 	if (play_strings) {
 		/* the player's settings, as after PSGINIT, then the strings */
 		fprintf(f, "\tDEF(PLAY_O, 4)\n\tDEF(PLAY_T, 120)\n\tDEF(PLAY_L, 4)\n");
@@ -2448,6 +2506,8 @@ int main(int argc, char **argv)
 		psg_routines();
 	if (play_strings)
 		play_routines();
+	if (used_oval)
+		oval_routine();
 	if (used_sleep) {
 		/*
 			SLEEP n, from 0 to 65535, waits for n + 1 ticks of S9's clock,
