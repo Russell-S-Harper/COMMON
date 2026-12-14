@@ -1,0 +1,16 @@
+; S9 TICKS: off the X16 the clock is simulated, a sixtieth later at each
+; read, from 0; it leaves the flags as they were
+
+RCD(T)
+	EXT(S9, 'TICKS \eR0')
+	EXT(S9, 'TICKS \eR1')
+	SUB(R2, R1, R0)
+	EXT(S1, 'CON \eD2\n')			; #Expect 1.000
+	SET(R3, 0)
+	TST(R3)
+	EXT(S9, 'TICKS \eR4')
+	BRZ(_1)
+	EXT(S1, 'CON flags changed\n')
+_1	EXT(S1, 'CON done\n')			; #Expect done
+	ESC
+END(T)

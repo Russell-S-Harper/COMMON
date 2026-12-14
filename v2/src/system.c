@@ -156,6 +156,10 @@
 		YIELD			end the job's turn: return CMN_YIELD,
 					and the job carries on at the next
 					instruction in its next turn
+		TICKS \eRn		Rn = the clock in sixtieths of a second,
+					0 to 65535, then 0 again: the X16's
+					KERNAL clock; elsewhere a simulated
+					one that each read moves on by one
 */
 
 #include <stdio.h>
@@ -1469,13 +1473,33 @@ static int sound(CMN_VM *vm, const char *s)
 	return CMN_CONTINUE;
 }
 
-/* S9 control: ABORT, optionally followed by a space and a message */
+/* S9 control: ABORT, optionally followed by a space and a message;
+   YIELD; TICKS and a register */
 static int control(CMN_VM *vm, const char *s)
 {
+#ifndef __CX16__
+	static uint16_t clock_ticks;
+#endif
+	const char *t;
+	uint8_t reg;
 	int st;
 
 	if (!strcmp(s, "YIELD"))
 		return vm ? CMN_YIELD : CMN_CONTINUE;
+	if ((t = COMMAND(s, "TICKS")) != 0) {
+		if ((st = plain(&t, 'R', &reg)) != 0)
+			return st;
+		if (*t)
+			return CMN_E_BAD_FORMAT;
+		if (vm)
+#ifdef __CX16__
+			vm->r[reg] = (int32_t)(uint16_t)clock() * CMN_SCALE;
+#else
+			/* no clock to read: each read is a sixtieth later */
+			vm->r[reg] = (int32_t)clock_ticks++ * CMN_SCALE;
+#endif
+		return CMN_CONTINUE;
+	}
 	if (!(s = COMMAND(s, "ABORT")))
 		return CMN_E_BAD_OPERATION;
 	/* the message follows the rules for S1 output */
