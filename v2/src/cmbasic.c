@@ -20,8 +20,8 @@
 	output includes with INC; CHR$, SPC and TAB in PRINT. The Commander
 	X16's graphics statements SCREEN (a constant mode), PSET, LINE, FRAME,
 	RECT and CHAR (a string literal), through S4, its sound statements
-	PSGINIT, PSGFREQ, PSGNOTE, PSGVOL, PSGWAV, PSGPLAY and PSGCHORD (a
-	string literal), through S5, and SLEEP, through S9's TICKS.
+	PSGINIT, PSGFREQ, PSGNOTE, PSGVOL, PSGWAV, PSGPAN, PSGPLAY and
+	PSGCHORD (a string literal), through S5, and SLEEP, through S9's TICKS.
 
 	Not translated, by design: string variables (strings are read-only),
 	and PEEK, POKE, SYS, USR and WAIT (they reach memory outside the data
@@ -1312,7 +1312,7 @@ static void char_statement(void)
 	emit("\tEXT(S4, 'CHAR \\eR0 \\eR1 \\eR2 %s')\n", text);
 }
 
-/* PSGFREQ, PSGNOTE, PSGVOL and PSGWAV: the voice in R0 and the value in
+/* PSGFREQ, PSGNOTE, PSGVOL, PSGWAV and PSGPAN: the voice in R0 and the value in
    R1, for a subroutine (see psg_routines) */
 static void psg_statement(const char *routine)
 {
@@ -1361,6 +1361,11 @@ static void psg_routines(void)
 	emit("\tSET(R2, 64)\n\tMOD(R3, R1, R2)\n\tSUB(R1, R1, R3)\n\tDIV(R1, R1, R2)\n");
 	emit("\tTST(R1)\n\tBRZ(_PSGWAV1)\n\tSET(R3, 63)\n");
 	emit("_PSGWAV1\n\tEXT(S5, 'TONE \\eR0 \\eR1 \\eR3')\n\tRTN\n");
+	/* 1 left, 2 right, 3 both; S5's PAN applies from the next PLAY, so
+	   the voice is played again */
+	emit("_PSGPAN\n\tBRS(_PSGVOICE)\n\tSET(R2, 3)\n\tBRS(_PSGRANGE)\n\tTST(R1)\n");
+	emit("\tBRZ(_ILLQUAN)\n\tEXT(S5, 'PAN \\eR0 \\eR1')\n\tSET(R2, PSG_F)\n");
+	emit("\tADD(R2, R2, R0)\n\tLDI(R1, R2)\n\tBRI(_PSGFREQ)\n");
 	emit("_PSGNOTE\n\tBRS(_PSGVOICE)\n\tSET(R2, 127)\n\tBRS(_PSGRANGE)\n");
 	emit("\tSET(R2, 16)\n\tMOD(R3, R1, R2)\n\tSUB(R1, R1, R3)\n\tDIV(R1, R1, R2)\n");
 	emit("\tTST(R3)\n\tBRZ(_PSGNOTE3)\n\tSET(R2, 12)\n\tCMR(R3, R2)\n\tBRG(_PSGNOTE4)\n");
@@ -1369,9 +1374,9 @@ static void psg_routines(void)
 	emit("\tADD(R3, R3, R3)\n\tDCR(R1)\n\tBRI(_PSGNOTE1)\n");
 	emit("_PSGNOTE2\n\tSET(R4, 2)\n\tDIV(R3, R3, R4)\n\tINR(R1)\n\tBRI(_PSGNOTE1)\n");
 	emit("_PSGNOTE3\n\tCPR(R1, R3)\n\tBRI(_PSGFREQ)\n_PSGNOTE4\n\tRTN\n");
-	/* every voice silent, a square wave, at volume 63 */
-	emit("_PSGINIT\n\tSET(R0, 15)\n\tSET(R1, 0)\n\tSET(R2, 63)\n");
-	emit("_PSGINIT1\n\tEXT(S5, 'TONE \\eR0 \\eR1 \\eR2')\n");
+	/* every voice silent, a square wave, on both sides, at volume 63 */
+	emit("_PSGINIT\n\tSET(R0, 15)\n\tSET(R1, 0)\n\tSET(R2, 63)\n\tSET(R4, 3)\n");
+	emit("_PSGINIT1\n\tEXT(S5, 'TONE \\eR0 \\eR1 \\eR2')\n\tEXT(S5, 'PAN \\eR0 \\eR4')\n");
 	emit("\tEXT(S5, 'PLAY \\eR0 \\eR1 \\eR1 \\eR1')\n");
 	emit("\tSET(R3, PSG_F)\n\tADD(R3, R3, R0)\n\tSVI(R3, R1)\n");
 	emit("\tSET(R3, PSG_V)\n\tADD(R3, R3, R0)\n\tSVI(R3, R2)\n");
@@ -1393,7 +1398,7 @@ static void psg_routines(void)
 	argument). The string ends with 0.
 */
 static const char *play_name;	/* PSGPLAY or PSGCHORD, for messages */
-enum { PLAY_O = 1, PLAY_UP, PLAY_DOWN, PLAY_T, PLAY_S, PLAY_V, PLAY_I, PLAY_L };
+enum { PLAY_O = 1, PLAY_UP, PLAY_DOWN, PLAY_T, PLAY_S, PLAY_V, PLAY_I, PLAY_L, PLAY_PAN };
 #define PLAY_START	(-0x40000000L)	/* not a cell: where a string starts */
 
 static void play_cell(int32_t v)
@@ -1504,7 +1509,7 @@ static void play_statement(int chord)
 			play_cell(-(1024 * PLAY_L + 4 * (len > 0 ? len : 0) + dots));
 			break;
 		case 'P':
-			fail("%s: P (panning) is not supported: S5 has none", play_name);
+			play_setting(PLAY_PAN, play_number(t, &i), 1, 3, "P");
 			break;
 		default:
 			/* K retriggers FM notes only; anything else is ignored, as
@@ -1546,6 +1551,7 @@ static void play_routines(void)
 	emit("\tSET(R2, %d)\n\tCMR(R0, R2)\n\tBRE(_PLAYS)\n", PLAY_S);
 	emit("\tSET(R2, %d)\n\tCMR(R0, R2)\n\tBRE(_PLAYV)\n", PLAY_V);
 	emit("\tSET(R2, %d)\n\tCMR(R0, R2)\n\tBRE(_PLAYI)\n", PLAY_I);
+	emit("\tSET(R2, %d)\n\tCMR(R0, R2)\n\tBRE(_PLAYPAN)\n", PLAY_PAN);
 	/* L: 4 * length + dots, length 0 keeping the length */
 	emit("\tSET(R2, 4)\n\tMOD(R3, R1, R2)\n\tSVD(R3, PLAY_D)\n\tSUB(R1, R1, R3)\n");
 	emit("\tDIV(R1, R1, R2)\n\tTST(R1)\n\tBRZ(_PLAY1)\n\tSVD(R1, PLAY_L)\n\tBRI(_PLAY1)\n");
@@ -1558,6 +1564,7 @@ static void play_routines(void)
 	emit("_PLAYS\n\tSVD(R1, PLAY_S)\n\tBRI(_PLAY1)\n");
 	emit("_PLAYV\n\tLDD(R0, PLAY_V)\n\tBRS(_PSGVOL)\n\tBRI(_PLAY1)\n");
 	emit("_PLAYI\n\tLDD(R0, PLAY_V)\n\tBRS(_PSGWAV)\n\tBRI(_PLAY1)\n");
+	emit("_PLAYPAN\n\tLDD(R0, PLAY_V)\n\tBRS(_PSGPAN)\n\tBRI(_PLAY1)\n");
 	/* a note: R1 the pitch, R3 the dots, R0 the length */
 	emit("_PLAYNOTE\n\tDCR(R0)\n\tSET(R2, 16)\n\tMOD(R1, R0, R2)\n\tSUB(R0, R0, R1)\n");
 	emit("\tDIV(R0, R0, R2)\n\tSET(R2, 4)\n\tMOD(R3, R0, R2)\n\tSUB(R0, R0, R3)\n");
@@ -2048,9 +2055,11 @@ static void statement(int next_label)
 		case K_PSGCHORD:
 			play_statement(1);
 			break;
+		case K_PSGPAN:
+			psg_statement("PSGPAN");
+			break;
 		case K_OVAL:
 		case K_RING:
-		case K_PSGPAN:
 			fail("%s is not supported", token_name(t));
 			break;
 		case K_LET:

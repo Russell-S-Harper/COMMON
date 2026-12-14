@@ -1,1 +1,1 @@
-10 PSGCHORD 0,"CP2E":REM #TranslateError PSGCHORD: P (panning) is not supported
+10 PSGCHORD 0,"CPE":REM #TranslateError PSGCHORD: P needs 1 to 3

@@ -13,6 +13,10 @@ RCD(T)
 	SET(R3, 0)
 	SET(R4, 0)
 	EXT(S5, 'PLAY \eR1 \eR2 \eR3 \eR4')
+	SET(R5, 0)				; neither side, then each
+	EXT(S5, 'PAN \eR1 \eR5')
+	SET(R5, 3.5)
+	EXT(S5, 'PAN \eR1 \eR5')
 	SET(R0, 5)
 	EXT(S5, 'BUSY \eR0 \eR1')
 	EXT(S1, 'CON \eD0\n')			; #Expect 0.000
