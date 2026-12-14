@@ -1,0 +1,189 @@
+; psg.cmn: the Commander X16 BASIC's PSG sound statements, for COMMON
+; programs, played through S5 (cmbasic translates them to these)
+;
+;	INC('psg.cmn')			; after the program's first RCD block
+;	SET(R0, 0)
+;	SET(R1, $4A)
+;	BRS(PSGNOTE)			; voice 0 plays concert A, until changed
+;
+; The voice, 0 to 15, is in R0 and the value in R1; R0-R4 are used, and
+; R5-R9 are kept. A voice or a value out of its range, or not a whole
+; number for the voice, stops the job with ?ILLEGAL QUANTITY ERROR, as
+; X16 BASIC does.
+;
+;	PSGINIT		every voice silent, a square wave, on both sides, at
+;			volume 63 (no arguments)
+;	PSGFREQ		R1 Hz, left playing; 0 releases the note
+;	PSGNOTE		R1 the octave, 0 to 7, times 16, plus the note, 1 (C)
+;			to 12 (B); 0 releases the note, and 13 to 15 do
+;			nothing
+;	PSGVOL		R1 the volume, 0 to 63
+;	PSGWAV		R1 0 to 63 a pulse of that width (63 is a square
+;			wave), 64 to 127 sawtooth, 128 to 191 triangle, 192
+;			to 255 noise
+;	PSGPAN		R1 1 left, 2 right, 3 both
+;
+; The X16's statements set a voice and leave it sounding, so each voice's
+; frequency and volume are kept, in PSG_F and PSG_V (volume 63 to start
+; with, as after a reset), and each statement plays the voice again with
+; S5's PLAY, without a duration. A release plays frequency 0 at volume 0.
+; S5's PAN applies from the next PLAY, so PSGPAN plays the voice again
+; too. PSGNOTE's frequency is octave 4's, from PSG_N, doubled or halved.
+
+RCD(_PSG)
+BGN(PSGFREQ)
+	BRS(PSGVOICE)
+	SET(R2, PSG_F)
+	ADD(R2, R2, R0)
+	SVI(R2, R1)
+	SET(R2, PSG_V)
+	ADD(R2, R2, R0)
+	LDI(R2, R2)
+	SET(R3, 0)			; a release: volume 0
+	TST(R1)
+	BRZ(_1)
+	CPR(R3, R2)
+_1	SET(R4, 0)
+	EXT(S5, 'PLAY \eR0 \eR1 \eR3 \eR4')
+	RTN
+END(PSGFREQ)
+BGN(PSGVOL)
+	BRS(PSGVOICE)
+	SET(R2, 63)
+	BRS(_RANGE)
+	SET(R2, PSG_V)
+	ADD(R2, R2, R0)
+	SVI(R2, R1)
+	SET(R2, PSG_F)
+	ADD(R2, R2, R0)
+	LDI(R2, R2)
+	SET(R3, 0)
+	EXT(S5, 'PLAY \eR0 \eR2 \eR1 \eR3')
+	RTN
+END(PSGVOL)
+BGN(PSGWAV)
+	BRS(PSGVOICE)
+	SET(R2, 255)
+	BRS(_RANGE)
+	SET(R2, 64)			; the waveform, R1, and the width, R3
+	MOD(R3, R1, R2)
+	SUB(R1, R1, R3)
+	DIV(R1, R1, R2)
+	TST(R1)
+	BRZ(_1)
+	SET(R3, 63)			; all but a pulse with width 63, as the X16
+_1	EXT(S5, 'TONE \eR0 \eR1 \eR3')
+	RTN
+END(PSGWAV)
+BGN(PSGPAN)
+	BRS(PSGVOICE)
+	SET(R2, 3)
+	BRS(_RANGE)
+	TST(R1)
+	BRZ(_ILLQUAN)
+	EXT(S5, 'PAN \eR0 \eR1')
+	SET(R2, PSG_F)			; played again, for the PAN to apply
+	ADD(R2, R2, R0)
+	LDI(R1, R2)
+	BRI(PSGFREQ)
+END(PSGPAN)
+BGN(PSGNOTE)
+	BRS(PSGVOICE)
+	SET(R2, 127)
+	BRS(_RANGE)
+	SET(R2, 16)			; the octave, R1, and the note, R3
+	MOD(R3, R1, R2)
+	SUB(R1, R1, R3)
+	DIV(R1, R1, R2)
+	TST(R3)
+	BRZ(_3)				; a release
+	SET(R2, 12)
+	CMR(R3, R2)
+	BRG(_4)				; 13 to 15: nothing
+	SET(R2, PSG_N - 1)
+	ADD(R2, R2, R3)
+	LDI(R3, R2)			; octave 4's frequency
+	SET(R2, 4)
+_1	CMR(R1, R2)
+	BRE(_3)
+	BRL(_2)
+	ADD(R3, R3, R3)			; an octave up
+	DCR(R1)
+	BRI(_1)
+_2	SET(R4, 2)			; an octave down
+	DIV(R3, R3, R4)
+	INR(R1)
+	BRI(_1)
+_3	CPR(R1, R3)
+	BRI(PSGFREQ)
+_4	RTN
+END(PSGNOTE)
+BGN(PSGINIT)
+	SET(R0, 15)
+	SET(R1, 0)
+	SET(R2, 63)
+	SET(R4, 3)
+_1	EXT(S5, 'TONE \eR0 \eR1 \eR2')
+	EXT(S5, 'PAN \eR0 \eR4')
+	EXT(S5, 'PLAY \eR0 \eR1 \eR1 \eR1')
+	SET(R3, PSG_F)
+	ADD(R3, R3, R0)
+	SVI(R3, R1)
+	SET(R3, PSG_V)
+	ADD(R3, R3, R0)
+	SVI(R3, R2)
+	DCR(R0)
+	TST(R0)
+	BRP(_1)
+	BRZ(_1)
+	RTN
+END(PSGINIT)
+; PSGVOICE checks the voice, R0: a whole number from 0 to 15 (it uses R2)
+PSGVOICE	EXT(S2, 'FLOOR \eR0 \eR0')
+	TST(R0)
+	BRN(_ILLQUAN)
+	SET(R2, 15)
+	CMR(R0, R2)
+	BRG(_ILLQUAN)
+	RTN
+; R1: a whole number from 0 to R2
+_RANGE	EXT(S2, 'FLOOR \eR1 \eR1')
+	TST(R1)
+	BRN(_ILLQUAN)
+	CMR(R1, R2)
+	BRG(_ILLQUAN)
+	RTN
+_ILLQUAN	EXT(S9, 'ABORT ?ILLEGAL QUANTITY ERROR')
+END(_PSG)
+
+RDT(_PSGCELLS)
+	DEF(PSG_N, 261.626)		; octave 4, from C
+	DEF(PSG_N_1, 277.183)
+	DEF(PSG_N_2, 293.665)
+	DEF(PSG_N_3, 311.127)
+	DEF(PSG_N_4, 329.628)
+	DEF(PSG_N_5, 349.228)
+	DEF(PSG_N_6, 369.994)
+	DEF(PSG_N_7, 391.995)
+	DEF(PSG_N_8, 415.305)
+	DEF(PSG_N_9, 440)
+	DEF(PSG_N_10, 466.164)
+	DEF(PSG_N_11, 493.883)
+	DEF(PSG_V, 63)			; each voice's volume
+	DEF(PSG_V_1, 63)
+	DEF(PSG_V_2, 63)
+	DEF(PSG_V_3, 63)
+	DEF(PSG_V_4, 63)
+	DEF(PSG_V_5, 63)
+	DEF(PSG_V_6, 63)
+	DEF(PSG_V_7, 63)
+	DEF(PSG_V_8, 63)
+	DEF(PSG_V_9, 63)
+	DEF(PSG_V_10, 63)
+	DEF(PSG_V_11, 63)
+	DEF(PSG_V_12, 63)
+	DEF(PSG_V_13, 63)
+	DEF(PSG_V_14, 63)
+	DEF(PSG_V_15, 63)
+PSG_F	RES(16)				; and frequency
+END(_PSGCELLS)

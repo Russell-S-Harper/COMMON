@@ -1,6 +1,6 @@
-; sin.cmn: SIN, COS and TAN, in radians, for COMMON programs
+; trig.cmn: SIN, COS and TAN, in radians, for COMMON programs
 ;
-;	INC('sin.cmn')			; after the program's first RCD block
+;	INC('trig.cmn')			; after the program's first RCD block
 ;	SET(R0, 0.5)
 ;	BRS(SIN)			; R0 <- sin(R0), .479
 ;
