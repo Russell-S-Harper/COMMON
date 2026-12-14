@@ -17,7 +17,10 @@
 	from 0 to 32), comparisons, AND,
 	OR and NOT on comparisons; SQR, INT, ABS, SGN, RND; SIN, COS, TAN,
 	ATN, LOG and EXP through the COMMON library in ../lib, which the
-	output includes with INC; CHR$, SPC and TAB in PRINT.
+	output includes with INC; CHR$, SPC and TAB in PRINT. The Commander
+	X16's graphics statements SCREEN (a constant mode), PSET, LINE, FRAME,
+	RECT and CHAR (a string literal), through S4, and its sound
+	statements PSGINIT, PSGFREQ, PSGNOTE, PSGVOL and PSGWAV, through S5.
 
 	Not translated, by design: string variables (strings are read-only),
 	and PEEK, POKE, SYS, USR and WAIT (they reach memory outside the data
@@ -53,7 +56,12 @@ static const char *keywords[] = {
 	"TAB(", "TO", "FN", "SPC(", "THEN", "NOT", "STEP", "+", "-", "*", "/",
 	"^", "AND", "OR", ">", "=", "<", "SGN", "INT", "ABS", "USR", "FRE",
 	"POS", "SQR", "RND", "LOG", "EXP", "COS", "SIN", "TAN", "ATN", "PEEK",
-	"LEN", "STR$", "VAL", "ASC", "CHR$", "LEFT$", "RIGHT$", "MID$", "GO"
+	"LEN", "STR$", "VAL", "ASC", "CHR$", "LEFT$", "RIGHT$", "MID$", "GO",
+	/* the Commander X16's graphics and sound statements, crunched after
+	   BASIC V2's as the X16 does; its other keywords are left out */
+	"SCREEN", "PSET", "LINE", "FRAME", "RECT", "CHAR", "OVAL", "RING",
+	"PSGINIT", "PSGFREQ", "PSGNOTE", "PSGVOL", "PSGWAV", "PSGPAN", "PSGPLAY",
+	"PSGCHORD", "SLEEP"
 };
 #define KEYWORDS	((int)(sizeof(keywords) / sizeof(keywords[0])))
 
@@ -68,6 +76,9 @@ enum {
 	K_EQ, K_LT, K_SGN, K_INT, K_ABS, K_USR, K_FRE, K_POS, K_SQR, K_RND,
 	K_LOG, K_EXP, K_COS, K_SIN, K_TAN, K_ATN, K_PEEK, K_LEN, K_STR,
 	K_VAL, K_ASC, K_CHR, K_LEFT, K_RIGHT, K_MID, K_GO,
+	K_SCREEN, K_PSET, K_LINE, K_FRAME, K_RECT, K_CHAR, K_OVAL, K_RING,
+	K_PSGINIT, K_PSGFREQ, K_PSGNOTE, K_PSGVOL, K_PSGWAV, K_PSGPAN, K_PSGPLAY,
+	K_PSGCHORD, K_SLEEP,
 	T_END = -1
 };
 
@@ -148,7 +159,7 @@ static FOR_LOOP loops[MAX_FOR];
 #define MAX_FOR_IDS	1024
 static char limit_cell[MAX_FOR_IDS + 1], step_cell[MAX_FOR_IDS + 1];
 static int nloops, for_ids, labels;
-static int used_read, used_badsub, used_shrbad, used_illegal;
+static int used_read, used_badsub, used_shrbad, used_illegal, used_psg;
 
 /* The library file for each of LOG, EXP, COS, SIN, TAN and ATN, and
    whether it is needed */
@@ -1246,6 +1257,123 @@ static void fetch_statement(void)
 	emit("\tSVD(R0, V_ST)\n");
 }
 
+/* The X16's graphics and sound statements, through S4 and S5 */
+
+/* SCREEN with a constant mode: $80 for graphics, a text mode from 0 to 11
+   goes back to the text mode in use before */
+static void screen_statement(void)
+{
+	NODE *e = expression();
+
+	if (e->kind != N_NUM || (e->value != 128 * CMN_SCALE
+			&& (e->value < 0 || e->value > 11 * CMN_SCALE || e->value % CMN_SCALE)))
+		fail("SCREEN needs a constant mode: $80 (128) for graphics, or 0 to 11 for text");
+	emit("\tSET(R0, %d)\n\tEXT(S4, 'SCREEN \\eR0')\n", e->value == 128 * CMN_SCALE);
+}
+
+/* PSET, LINE, FRAME and RECT: n expressions into R0 up, for S4's operation */
+static void draw_statement(const char *op, int n)
+{
+	char refs[32];
+	int i;
+
+	refs[0] = '\0';
+	for (i = 0; i < n; ++i) {
+		if (i)
+			expect(',');
+		value(expression(), i);
+		sprintf(refs + strlen(refs), " \\eR%d", i);
+	}
+	emit("\tEXT(S4, '%s%s')\n", op, refs);
+}
+
+/* CHAR x,y,colour,"text", with the text a string literal */
+static void char_statement(void)
+{
+	char text[MAX_TEXT], raw[MAX_TEXT];
+	int i;
+
+	for (i = 0; i < 3; ++i) {
+		value(expression(), i);
+		expect(',');
+	}
+	if (!accept('"'))
+		fail("CHAR needs its text as a string in quotes: there are no string variables");
+	for (i = 0; pos < ntok && tok[pos] != '"' && i < MAX_TEXT - 1; ++pos)
+		raw[i++] = (char)tok[pos];
+	raw[i] = '\0';
+	accept('"');
+	text[0] = '\0';
+	quote(text, sizeof(text), raw, strlen(raw));
+	emit("\tEXT(S4, 'CHAR \\eR0 \\eR1 \\eR2 %s')\n", text);
+}
+
+/* PSGFREQ, PSGNOTE, PSGVOL and PSGWAV: the voice in R0 and the value in
+   R1, for a subroutine (see psg_routines) */
+static void psg_statement(const char *routine)
+{
+	value(expression(), 0);
+	expect(',');
+	value(expression(), 1);
+	used_psg = used_illegal = 1;
+	emit("\tBRS(_%s)\n", routine);
+}
+
+/*
+	The X16's sound statements set a voice and leave it sounding, so
+	each voice's frequency and volume are kept in cells (PSG_F and PSG_V,
+	volume 63 to start with, as after a reset), and each statement plays
+	the voice again with S5's PLAY, without a duration; frequency 0
+	releases the note, playing it at volume 0. PSGNOTE takes a
+	byte: the octave, 0 to 7, times 16, plus the note, 1 (C) to 12 (B);
+	0 releases the note and 13 to 15 do nothing. Its frequency is octave
+	4's, from PSG_N, doubled or halved.
+*/
+static const char *const octave4[] = {
+	"261.626", "277.183", "293.665", "311.127", "329.628", "349.228",
+	"369.994", "391.995", "415.305", "440", "466.164", "493.883"
+};
+
+static void psg_routines(void)
+{
+	/* the voice, in R0: a whole number from 0 to 15 */
+	emit("_PSGVOICE\n\tEXT(S2, 'FLOOR \\eR0 \\eR0')\n\tTST(R0)\n\tBRN(_ILLQUAN)\n");
+	emit("\tSET(R2, 15)\n\tCMR(R0, R2)\n\tBRG(_ILLQUAN)\n\tRTN\n");
+	/* R1 a whole number from 0 to R2 */
+	emit("_PSGRANGE\n\tEXT(S2, 'FLOOR \\eR1 \\eR1')\n\tTST(R1)\n\tBRN(_ILLQUAN)\n");
+	emit("\tCMR(R1, R2)\n\tBRG(_ILLQUAN)\n\tRTN\n");
+	emit("_PSGFREQ\n\tBRS(_PSGVOICE)\n\tSET(R2, PSG_F)\n\tADD(R2, R2, R0)\n\tSVI(R2, R1)\n");
+	emit("\tSET(R2, PSG_V)\n\tADD(R2, R2, R0)\n\tLDI(R2, R2)\n\tSET(R3, 0)\n");
+	/* frequency 0 releases the note: silent, at volume 0 */
+	emit("\tTST(R1)\n\tBRZ(_PSGFREQ1)\n\tCPR(R3, R2)\n_PSGFREQ1\n\tSET(R4, 0)\n");
+	emit("\tEXT(S5, 'PLAY \\eR0 \\eR1 \\eR3 \\eR4')\n\tRTN\n");
+	emit("_PSGVOL\n\tBRS(_PSGVOICE)\n\tSET(R2, 63)\n\tBRS(_PSGRANGE)\n");
+	emit("\tSET(R2, PSG_V)\n\tADD(R2, R2, R0)\n\tSVI(R2, R1)\n");
+	emit("\tSET(R2, PSG_F)\n\tADD(R2, R2, R0)\n\tLDI(R2, R2)\n\tSET(R3, 0)\n");
+	emit("\tEXT(S5, 'PLAY \\eR0 \\eR2 \\eR1 \\eR3')\n\tRTN\n");
+	/* 0-63 pulse, with that width; 64-127 sawtooth, 128-191 triangle and
+	   192-255 noise, all with width 63, as the X16 does */
+	emit("_PSGWAV\n\tBRS(_PSGVOICE)\n\tSET(R2, 255)\n\tBRS(_PSGRANGE)\n");
+	emit("\tSET(R2, 64)\n\tMOD(R3, R1, R2)\n\tSUB(R1, R1, R3)\n\tDIV(R1, R1, R2)\n");
+	emit("\tTST(R1)\n\tBRZ(_PSGWAV1)\n\tSET(R3, 63)\n");
+	emit("_PSGWAV1\n\tEXT(S5, 'TONE \\eR0 \\eR1 \\eR3')\n\tRTN\n");
+	emit("_PSGNOTE\n\tBRS(_PSGVOICE)\n\tSET(R2, 127)\n\tBRS(_PSGRANGE)\n");
+	emit("\tSET(R2, 16)\n\tMOD(R3, R1, R2)\n\tSUB(R1, R1, R3)\n\tDIV(R1, R1, R2)\n");
+	emit("\tTST(R3)\n\tBRZ(_PSGNOTE3)\n\tSET(R2, 12)\n\tCMR(R3, R2)\n\tBRG(_PSGNOTE4)\n");
+	emit("\tSET(R2, PSG_N - 1)\n\tADD(R2, R2, R3)\n\tLDI(R3, R2)\n\tSET(R2, 4)\n");
+	emit("_PSGNOTE1\n\tCMR(R1, R2)\n\tBRE(_PSGNOTE3)\n\tBRL(_PSGNOTE2)\n");
+	emit("\tADD(R3, R3, R3)\n\tDCR(R1)\n\tBRI(_PSGNOTE1)\n");
+	emit("_PSGNOTE2\n\tSET(R4, 2)\n\tDIV(R3, R3, R4)\n\tINR(R1)\n\tBRI(_PSGNOTE1)\n");
+	emit("_PSGNOTE3\n\tCPR(R1, R3)\n\tBRI(_PSGFREQ)\n_PSGNOTE4\n\tRTN\n");
+	/* every voice silent, a square wave, at volume 63 */
+	emit("_PSGINIT\n\tSET(R0, 15)\n\tSET(R1, 0)\n\tSET(R2, 63)\n");
+	emit("_PSGINIT1\n\tEXT(S5, 'TONE \\eR0 \\eR1 \\eR2')\n");
+	emit("\tEXT(S5, 'PLAY \\eR0 \\eR1 \\eR1 \\eR1')\n");
+	emit("\tSET(R3, PSG_F)\n\tADD(R3, R3, R0)\n\tSVI(R3, R1)\n");
+	emit("\tSET(R3, PSG_V)\n\tADD(R3, R3, R0)\n\tSVI(R3, R2)\n");
+	emit("\tDCR(R0)\n\tTST(R0)\n\tBRP(_PSGINIT1)\n\tBRZ(_PSGINIT1)\n\tRTN\n");
+}
+
 /* Statements */
 
 static void statement(int next_label);
@@ -1643,6 +1771,48 @@ static void statement(int next_label)
 		case K_WAIT:
 			fail("%s is not supported: it reaches memory outside the data cells", token_name(t));
 			break;
+		case K_SCREEN:
+			screen_statement();
+			break;
+		case K_PSET:
+			draw_statement("PSET", 3);
+			break;
+		case K_LINE:
+			draw_statement("LINE", 5);
+			break;
+		case K_FRAME:
+			draw_statement("FRAME", 5);
+			break;
+		case K_RECT:
+			draw_statement("RECT", 5);
+			break;
+		case K_CHAR:
+			char_statement();
+			break;
+		case K_PSGINIT:
+			used_psg = used_illegal = 1;
+			emit("\tBRS(_PSGINIT)\n");
+			break;
+		case K_PSGFREQ:
+			psg_statement("PSGFREQ");
+			break;
+		case K_PSGNOTE:
+			psg_statement("PSGNOTE");
+			break;
+		case K_PSGVOL:
+			psg_statement("PSGVOL");
+			break;
+		case K_PSGWAV:
+			psg_statement("PSGWAV");
+			break;
+		case K_OVAL:
+		case K_RING:
+		case K_PSGPAN:
+		case K_PSGPLAY:
+		case K_PSGCHORD:
+		case K_SLEEP:
+			fail("%s is not supported", token_name(t));
+			break;
 		case K_LET:
 			t = peek();
 			/* fall through */
@@ -1907,6 +2077,14 @@ static void write_data(FILE *f)
 		for (i = 0; i < ndata; ++i)
 			fprintf(f, "\tDEF(D_%d, %s)\n", i, number_text(data[i]));
 	}
+	if (used_psg) {
+		/* octave 4 from C, each voice's volume, then frequency */
+		for (i = 0; i < 12; ++i)
+			fprintf(f, "\tDEF(PSG_N%s%.0d, %s)\n", i ? "_" : "", i, octave4[i]);
+		for (i = 0; i < 16; ++i)
+			fprintf(f, "\tDEF(PSG_V%s%.0d, 63)\n", i ? "_" : "", i);
+		fprintf(f, "PSG_F\tRES(16)\n");
+	}
 	for (i = 0; i < nscalars; ++i)
 		fprintf(f, "%s\tRES(1)%s%s\n", cell_label(0, scalars[i]),
 			integer(scalars[i]) ? "\t\t; " : "", integer(scalars[i]) ? scalars[i] : "");
@@ -2003,6 +2181,8 @@ int main(int argc, char **argv)
 		emit("\tMOD(R2, R1, R2)\n\tTST(R2)\n\tPOP(R2)\n\tBRZ(_POWER1)\n\tBRI(_ILLQUAN)\n");
 		emit("_POWER1\n\tBRI(POW)\n");
 	}
+	if (used_psg)
+		psg_routines();
 	if (used_illegal)
 		emit("_ILLQUAN\n\tEXT(S9, 'ABORT ?ILLEGAL QUANTITY ERROR')\n");
 	if (used_read) {

@@ -5,7 +5,8 @@ program through the emulator's VIA2 socket (x16-emulator PR #376).
 
 usage: tests/x16/run.py [test.cmn ...]      (run from v2/ after make cx16)
 
-Each test's comments hold, in source order:
+Each test's comments hold, in source order (in a .bas test, which is
+translated with bin/cmbasic first, they go in REM statements):
     ; #DevExpect <line>   a message the X16 must send with S1 DEV VIA2
     ; #DevSend <line>     a line to send back, read with S0 DEV VIA2
     ; #DevPause <seconds> wait before the next step
@@ -32,7 +33,7 @@ The emulator runs without a window or sound and is shut down when the
 test ends. X16EMU names the emulator directory, by default
 ~/Workspace/tools/x16-emulator.
 """
-import glob, os, re, shutil, socket, subprocess, sys, tempfile, time
+import glob, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
 
 EMU = os.path.expanduser(os.environ.get("X16EMU", "~/Workspace/tools/x16-emulator"))
 TIMEOUT = 30
@@ -41,21 +42,21 @@ TIMEOUT = 30
 def chained(path):
     base = os.path.dirname(path)
     return [os.path.join(base, m.group(1))
-            for m in (re.search(r";\s*#Then (\S+)", line) for line in open(path, encoding="utf-8"))
+            for m in (re.search(r"(?:;|REM)\s*#Then (\S+)", line) for line in open(path, encoding="utf-8"))
             if m]
 
 
 def jobs(path):
     base = os.path.dirname(path)
     return [os.path.join(base, m.group(1))
-            for m in (re.search(r";\s*#Job (\S+)", line) for line in open(path, encoding="utf-8"))
+            for m in (re.search(r"(?:;|REM)\s*#Job (\S+)", line) for line in open(path, encoding="utf-8"))
             if m]
 
 
 def job_list(path):
     base = os.path.dirname(path)
     for line in open(path, encoding="utf-8"):
-        m = re.search(r";\s*#JobList (\S+)", line)
+        m = re.search(r"(?:;|REM)\s*#JobList (\S+)", line)
         if m:
             lst = os.path.join(base, m.group(1))
             return [os.path.join(os.path.dirname(lst), l.strip())
@@ -67,7 +68,7 @@ def job_list(path):
 def directives(path):
     steps = []
     for line in open(path, encoding="utf-8"):
-        m = re.search(r";\s*#(DevExpect|DevSend|DevPause) (.*)$", line.rstrip("\n"))
+        m = re.search(r"(?:;|REM)\s*#(DevExpect|DevSend|DevPause) (.*)$", line.rstrip("\n"))
         if m:
             steps.append((m.group(1), m.group(2)))
     return steps
@@ -76,7 +77,7 @@ def directives(path):
 def pixels(path):
     found = []
     for line in open(path, encoding="utf-8"):
-        m = re.search(r";\s*#Pixel (\d+) (\d+) ([0-9A-Fa-f]{3})\b", line)
+        m = re.search(r"(?:;|REM)\s*#Pixel (\d+) (\d+) ([0-9A-Fa-f]{3})\b", line)
         if m:
             found.append((int(m.group(1)), int(m.group(2)), m.group(3).upper()))
     return found
@@ -85,7 +86,7 @@ def pixels(path):
 def screen(path):
     found = []
     for line in open(path, encoding="utf-8"):
-        m = re.search(r";\s*#Screen (.*)$", line.rstrip("\n"))
+        m = re.search(r"(?:;|REM)\s*#Screen (.*)$", line.rstrip("\n"))
         if m:
             found.append(m.group(1))
     return found
@@ -94,7 +95,7 @@ def screen(path):
 def sounds(path):
     found = []
     for line in open(path, encoding="utf-8"):
-        m = re.search(r";\s*#Sound ([\d.]+) ([\d.]+) ([\d.]+)\b", line)
+        m = re.search(r"(?:;|REM)\s*#Sound ([\d.]+) ([\d.]+) ([\d.]+)\b", line)
         if m:
             found.append(tuple(float(g) for g in m.groups()))
     return found
@@ -149,6 +150,20 @@ def check_pixels(gif, wanted):
     return None
 
 
+def compile_part(part, cbc):
+    """Compile a .cmn, or a .bas through cmbasic first, to cbc"""
+    if part.endswith(".bas"):
+        cmn = cbc[:-4] + ".cmn"
+        r = subprocess.run(["bin/cmbasic", "-o", cmn, part], capture_output=True, text=True)
+        if r.returncode:
+            return "translation failed: " + r.stderr.strip()
+        part = cmn
+    r = subprocess.run(["bin/cmnc", "-o", cbc, part], capture_output=True, text=True)
+    if r.returncode:
+        return "compile failed: " + r.stderr.strip()
+    return None
+
+
 def receive(conn):
     buf = bytearray()
     while True:
@@ -173,10 +188,9 @@ def run(test):
             names = []
             for k, part in enumerate([prog] + jobs(prog)):
                 name = "T%dJ%d.CBC" % (i, k)
-                r = subprocess.run(["bin/cmnc", "-o", os.path.join(work, name), part],
-                                   capture_output=True, text=True)
-                if r.returncode:
-                    return "compile failed: " + r.stderr.strip()
+                err = compile_part(part, os.path.join(work, name))
+                if err:
+                    return err
                 names.append(name)
             listed = job_list(prog)
             if listed:
@@ -185,10 +199,9 @@ def run(test):
                 for part in listed:
                     if part not in compiled:
                         compiled[part] = "T%dL%d.CBC" % (i, len(compiled))
-                        r = subprocess.run(["bin/cmnc", "-o", os.path.join(work, compiled[part]), part],
-                                           capture_output=True, text=True)
-                        if r.returncode:
-                            return "compile failed: " + r.stderr.strip()
+                        err = compile_part(part, os.path.join(work, compiled[part]))
+                        if err:
+                            return err
                     lines.append(compiled[part])
                 with open(os.path.join(work, "T%d.LST" % i), "w") as f:
                     f.write("\n".join(lines) + "\n")
@@ -196,7 +209,7 @@ def run(test):
             loader += 'LOAD "CMN.PRG"\nRUN:REM %s\n' % " ".join(names)
             steps += directives(prog)
         shutil.copy("bin/CMN.PRG", os.path.join(work, "CMN.PRG"))
-        if not re.search(r";\s*#NoMessages\b", open(test, encoding="utf-8").read()):
+        if not re.search(r"(?:;|REM)\s*#NoMessages\b", open(test, encoding="utf-8").read()):
             shutil.copy("bin/CMN.MSG", os.path.join(work, "CMN.MSG"))
         with open(os.path.join(work, "run.bas"), "w") as f:
             f.write(loader)
@@ -217,6 +230,11 @@ def run(test):
              "-bas", "run.bas"] + (["-gif", gif] if wanted else [])
             + (["-wav", wav + ",auto"] if heard else []),
             cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        # the console's text, as the emulator echoes it
+        echoed = []
+        reader = threading.Thread(target=lambda: echoed.extend(iter(lambda: emu.stdout.read(1), b"")))
+        reader.daemon = True
+        reader.start()
         conn, _ = server.accept()
         conn.settimeout(TIMEOUT)
         for kind, text in steps:
@@ -231,11 +249,21 @@ def run(test):
         conn.close()
         server.close()
         if wanted or shown or heard:
-            # let the program finish and a few frames show the screen
-            time.sleep(1)
-            # terminated, not killed, so that the emulator saves the sound
+            # wait for the programs to end: BASIC says READY. after the
+            # boot, and after each LOAD and RUN
+            deadline = time.time() + TIMEOUT
+            while b"".join(echoed).count(b"READY.") < 1 + 2 * len(programs):
+                if time.time() > deadline:
+                    return "the program did not end"
+                time.sleep(0.1)
+            # then let a few frames show the screen, and the emulator,
+            # which loses the last of its sound when stopped, record more;
+            # terminated, not killed, so that it saves the sound
+            time.sleep(2)
             emu.terminate()
-            out = emu.communicate()[0].decode("latin-1")
+            emu.wait()
+            reader.join()
+            out = b"".join(echoed).decode("latin-1")
             emu = None
             for text in shown:
                 if text not in out:
@@ -257,7 +285,7 @@ def run(test):
 
 
 def main():
-    tests = sys.argv[1:] or sorted(glob.glob("tests/x16/*.cmn"))
+    tests = sys.argv[1:] or sorted(glob.glob("tests/x16/*.cmn") + glob.glob("tests/x16/*.bas"))
     failed = 0
     for t in tests:
         err = run(t)

@@ -70,7 +70,7 @@ test6502: $(BIN)/cmnc $(BIN)/cmn6502.prg $(BIN)/number_check $(BIN)/number6502.p
 	CMN="$(CC65_HOME)/bin/sim65 $(BIN)/cmn6502.prg" ./tests/run.sh
 
 # tests/x16/*.cmn on the CX16 build in the X16 emulator, talking over VIA2
-testx16: $(BIN)/cmnc $(BIN)/CMN.PRG $(BIN)/CMN.MSG
+testx16: $(BIN)/cmnc $(BIN)/cmbasic $(BIN)/CMN.PRG $(BIN)/CMN.MSG
 	./tests/x16/run.py
 
 # Fail if any source uses types wider than 32 bits or floating point
