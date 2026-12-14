@@ -20,8 +20,8 @@
 	output includes with INC; CHR$, SPC and TAB in PRINT. The Commander
 	X16's graphics statements SCREEN (a constant mode), PSET, LINE, FRAME,
 	RECT and CHAR (a string literal), through S4, its sound statements
-	PSGINIT, PSGFREQ, PSGNOTE, PSGVOL, PSGWAV and PSGPLAY (a string
-	literal), through S5, and SLEEP, through S9's TICKS.
+	PSGINIT, PSGFREQ, PSGNOTE, PSGVOL, PSGWAV, PSGPLAY and PSGCHORD (a
+	string literal), through S5, and SLEEP, through S9's TICKS.
 
 	Not translated, by design: string variables (strings are read-only),
 	and PEEK, POKE, SYS, USR and WAIT (they reach memory outside the data
@@ -1392,6 +1392,7 @@ static void psg_routines(void)
 	default, and dots 3 the default dots too. A setting is -(1024 * op +
 	argument). The string ends with 0.
 */
+static const char *play_name;	/* PSGPLAY or PSGCHORD, for messages */
 enum { PLAY_O = 1, PLAY_UP, PLAY_DOWN, PLAY_T, PLAY_S, PLAY_V, PLAY_I, PLAY_L };
 #define PLAY_START	(-0x40000000L)	/* not a cell: where a string starts */
 
@@ -1410,7 +1411,7 @@ static int play_number(const char *t, int *i)
 	while (t[*i] >= '0' && t[*i] <= '9') {
 		n = (n < 0 ? 0 : n * 10) + (t[*i] - '0');
 		if (n > 255)
-			fail("PSGPLAY: a number above 255");
+			fail("%s: a number above 255", play_name);
 		++*i;
 	}
 	return n;
@@ -1422,7 +1423,7 @@ static int play_dots(const char *t, int *i)
 
 	while (t[*i] == '.') {
 		if (++dots > 2)
-			fail("PSGPLAY: at most two dots");
+			fail("%s: at most two dots", play_name);
 		++*i;
 	}
 	return dots;
@@ -1431,12 +1432,14 @@ static int play_dots(const char *t, int *i)
 static void play_setting(int op, int arg, int low, int high, const char *what)
 {
 	if (arg < low || arg > high)
-		fail("PSGPLAY: %s needs %d to %d", what, low, high);
+		fail("%s: %s needs %d to %d", play_name, what, low, high);
 	play_cell(-(1024 * op + arg));
 }
 
-static void play_statement(void)
+/* PSGPLAY, or with chord PSGCHORD */
+static void play_statement(int chord)
 {
+	const char *name = play_name = chord ? "PSGCHORD" : "PSGPLAY";
 	static const int pitch[] = {10, 12, 1, 3, 5, 6, 8};	/* A to G */
 	char t[MAX_TEXT];
 	int n = 0, i, c, p, len, dots, had;
@@ -1444,12 +1447,12 @@ static void play_statement(void)
 	value(expression(), 0);
 	expect(',');
 	if (!accept('"'))
-		fail("PSGPLAY needs its notes as a string in quotes: there are no string variables");
+		fail("%s needs its notes as a string in quotes: there are no string variables", name);
 	while (pos < ntok && tok[pos] != '"' && n < MAX_TEXT - 1)
 		t[n++] = (char)upper(tok[pos++]);
 	t[n] = '\0';
 	accept('"');
-	emit("\tSET(R1, PLAY%d)\n\tBRS(_PLAY)\n", play_strings++);
+	emit("\tSET(R1, PLAY%d)\n\tBRS(%s)\n", play_strings++, chord ? "_CHORD" : "_PLAY");
 	/* mark where this string starts: write_data labels the cell after */
 	play_cell(PLAY_START);
 	for (i = 0; t[i]; ) {
@@ -1465,7 +1468,7 @@ static void play_statement(void)
 			}
 			len = play_number(t, &i);
 			if (!len)
-				fail("PSGPLAY: a length needs 1 to 255");
+				fail("%s: a length needs 1 to 255", play_name);
 			dots = play_dots(t, &i);
 			had = len > 0 || dots;
 			play_cell(1 + p + 16 * (had ? dots : 3) + 64 * (len > 0 ? len : 0));
@@ -1496,12 +1499,12 @@ static void play_statement(void)
 		case 'L':
 			len = play_number(t, &i);
 			if (!len)
-				fail("PSGPLAY: a length needs 1 to 255");
+				fail("%s: a length needs 1 to 255", play_name);
 			dots = play_dots(t, &i);
 			play_cell(-(1024 * PLAY_L + 4 * (len > 0 ? len : 0) + dots));
 			break;
 		case 'P':
-			fail("PSGPLAY: P (panning) is not supported: S5 has none");
+			fail("%s: P (panning) is not supported: S5 has none", play_name);
 			break;
 		default:
 			/* K retriggers FM notes only; anything else is ignored, as
@@ -1524,7 +1527,10 @@ static void play_statement(void)
 */
 static void play_routines(void)
 {
-	emit("_PLAY\n\tBRS(_PSGVOICE)\n\tSVD(R0, PLAY_V)\n\tSVD(R1, PLAY_P)\n");
+	/* PLAY_C is 1 for a chord: each note starts on the next voice, and
+	   is left playing, an R releasing its voice, with no waiting */
+	emit("_CHORD\n\tSET(R3, 1)\n\tBRI(_PLAY0)\n_PLAY\n\tSET(R3, 0)\n");
+	emit("_PLAY0\n\tSVD(R3, PLAY_C)\n\tBRS(_PSGVOICE)\n\tSVD(R0, PLAY_V)\n\tSVD(R1, PLAY_P)\n");
 	emit("\tEXT(S9, 'TICKS \\eR0')\n\tSVD(R0, PLAY_LAST)\n\tSET(R0, 0)\n");
 	emit("\tSVD(R0, PLAY_PASSED)\n\tSVD(R0, PLAY_TARGET)\n");
 	/* the next cell */
@@ -1559,7 +1565,8 @@ static void play_routines(void)
 	emit("_PLAYN1\n\tSET(R2, 3)\n\tCMR(R3, R2)\n\tBRL(_PLAYN2)\n\tLDD(R3, PLAY_D)\n");
 	/* its length in ticks, R2: 14400 / (length * tempo), plus half of
 	   that for a dot and a quarter more for a second */
-	emit("_PLAYN2\n\tSET(R2, 14400)\n\tDIV(R2, R2, R0)\n\tLDD(R4, PLAY_T)\n");
+	emit("_PLAYN2\n\tLDD(R2, PLAY_C)\n\tTST(R2)\n\tBRZ(_PLAYN3A)\n\tBRI(_PLAYSOUND)\n");
+	emit("_PLAYN3A\n\tSET(R2, 14400)\n\tDIV(R2, R2, R0)\n\tLDD(R4, PLAY_T)\n");
 	emit("\tDIV(R2, R2, R4)\n\tCPR(R4, R2)\n\tSET(R5, 2)\n");
 	emit("_PLAYN3\n\tTST(R3)\n\tBRZ(_PLAYN4)\n\tDIV(R4, R4, R5)\n\tADD(R2, R2, R4)\n");
 	emit("\tDCR(R3)\n\tBRI(_PLAYN3)\n");
@@ -1568,18 +1575,25 @@ static void play_routines(void)
 	emit("\tMUL(R4, R2, R4)\n\tDIV(R4, R4, R5)\n\tLDD(R5, PLAY_TARGET)\n");
 	emit("\tADD(R4, R4, R5)\n\tSVD(R4, PLAY_ON)\n\tADD(R5, R5, R2)\n\tSVD(R5, PLAY_TARGET)\n");
 	/* a rest, or a note beyond octaves 0 to 7, is silent */
-	emit("\tSET(R2, 14)\n\tCMR(R1, R2)\n\tBRE(_PLAYN7)\n\tLDD(R0, PLAY_O)\n");
+	emit("_PLAYSOUND\n\tSET(R2, 14)\n\tCMR(R1, R2)\n\tBRE(_PLAYN7)\n\tLDD(R0, PLAY_O)\n");
 	emit("\tTST(R1)\n\tBRP(_PLAYN5)\n\tSET(R1, 12)\n\tDCR(R0)\n\tTST(R0)\n\tBRN(_PLAYN7)\n");
 	emit("_PLAYN5\n\tSET(R2, 13)\n\tCMR(R1, R2)\n\tBRL(_PLAYN6)\n\tSET(R1, 1)\n");
 	emit("\tINR(R0)\n\tSET(R2, 7)\n\tCMR(R0, R2)\n\tBRG(_PLAYN7)\n");
 	emit("_PLAYN6\n\tSET(R2, 16)\n\tMUL(R0, R0, R2)\n\tADD(R1, R1, R0)\n");
 	emit("\tLDD(R0, PLAY_V)\n\tBRS(_PSGNOTE)\n");
+	emit("\tLDD(R0, PLAY_C)\n\tTST(R0)\n\tBRZ(_PLAYN8)\n\tBRI(_PLAYNEXT)\n_PLAYN8\n");
 	/* released for the rest of its length, but with S0 */
 	emit("\tLDD(R0, PLAY_S)\n\tTST(R0)\n\tBRZ(_PLAYN7)\n\tLDD(R0, PLAY_ON)\n");
 	emit("\tBRS(_PLAYWAIT)\n\tLDD(R0, PLAY_V)\n\tSET(R1, 0)\n\tBRS(_PSGFREQ)\n");
-	emit("_PLAYN7\n\tLDD(R0, PLAY_TARGET)\n\tBRS(_PLAYWAIT)\n\tBRI(_PLAY1)\n");
+	emit("_PLAYN7\n\tLDD(R0, PLAY_C)\n\tTST(R0)\n\tBRZ(_PLAYN9)\n");
+	/* in a chord, a rest (or a silent note) releases its voice */
+	emit("\tLDD(R0, PLAY_V)\n\tSET(R1, 0)\n\tBRS(_PSGFREQ)\n");
+	emit("_PLAYNEXT\n\tLDD(R0, PLAY_V)\n\tINR(R0)\n\tSET(R1, 16)\n\tMOD(R0, R0, R1)\n");
+	emit("\tSVD(R0, PLAY_V)\n\tBRI(_PLAY1)\n");
+	emit("_PLAYN9\n\tLDD(R0, PLAY_TARGET)\n\tBRS(_PLAYWAIT)\n\tBRI(_PLAY1)\n");
 	/* the end: the voice released, after S0 too */
-	emit("_PLAYEND\n\tLDD(R0, PLAY_V)\n\tSET(R1, 0)\n\tBRI(_PSGFREQ)\n");
+	emit("_PLAYEND\n\tLDD(R0, PLAY_C)\n\tTST(R0)\n\tBRZ(_PLAYE1)\n\tRTN\n");
+	emit("_PLAYE1\n\tLDD(R0, PLAY_V)\n\tSET(R1, 0)\n\tBRI(_PSGFREQ)\n");
 	/* until PLAY_PASSED reaches R0, yielding to other jobs */
 	emit("_PLAYWAIT\n\tLDD(R1, PLAY_PASSED)\n\tCMR(R1, R0)\n\tBRL(_PLAYW1)\n\tRTN\n");
 	emit("_PLAYW1\n\tEXT(S9, 'YIELD')\n\tEXT(S9, 'TICKS \\eR2')\n\tLDD(R3, PLAY_LAST)\n");
@@ -2029,12 +2043,14 @@ static void statement(int next_label)
 			emit("\tBRS(_SLEEP)\n");
 			break;
 		case K_PSGPLAY:
-			play_statement();
+			play_statement(0);
+			break;
+		case K_PSGCHORD:
+			play_statement(1);
 			break;
 		case K_OVAL:
 		case K_RING:
 		case K_PSGPAN:
-		case K_PSGCHORD:
 			fail("%s is not supported", token_name(t));
 			break;
 		case K_LET:
@@ -2321,7 +2337,7 @@ static void write_data(FILE *f)
 			fprintf(f, "\tDEF(PLAY%d_%d, %ld)\n", j - 1, i, (long)play[i]);
 		}
 		fprintf(f, "PLAY_V\tRES(1)\nPLAY_P\tRES(1)\nPLAY_LAST\tRES(1)\n");
-		fprintf(f, "PLAY_PASSED\tRES(1)\nPLAY_TARGET\tRES(1)\nPLAY_ON\tRES(1)\n");
+		fprintf(f, "PLAY_PASSED\tRES(1)\nPLAY_TARGET\tRES(1)\nPLAY_ON\tRES(1)\nPLAY_C\tRES(1)\n");
 	}
 	for (i = 0; i < nscalars; ++i)
 		fprintf(f, "%s\tRES(1)%s%s\n", cell_label(0, scalars[i]),
