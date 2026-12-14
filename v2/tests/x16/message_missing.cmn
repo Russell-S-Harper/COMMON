@@ -1,0 +1,11 @@
+; without CMN.MSG, an error shows its number (10, division by zero)
+
+RCD(T)
+	EXT(S1, 'DEV VIA2 ready')		; #DevExpect ready
+	SET(R0, 1)
+	SET(R1, 0)
+	DIV(R2, R0, R1)
+	ESC
+END(T)
+; #NoMessages
+; #Screen error 10

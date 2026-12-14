@@ -1,0 +1,6 @@
+; a negative frequency, as an unsigned number, is out of range too
+RCD(T)
+	SET(R1, 0)
+	SET(R2, -1)
+	EXT(S5, 'PLAY \eR1 \eR2 \eR1 \eR1')	; #ExpectError argument out of range
+END(T)

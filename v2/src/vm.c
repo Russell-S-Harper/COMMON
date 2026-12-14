@@ -358,6 +358,7 @@ int cmn_run(CMN_VM *vm)
 
 HOT_END
 
+#ifndef __CX16__
 static const char *const messages[] = {
 	"continue",
 	"halt",
@@ -386,9 +387,11 @@ static const char *const messages[] = {
 	"shared area full",
 	"yield",
 	"program too large for a job",
-	"graphics argument out of range",
+	"argument out of range",
 	"graphics screen not on"
 };
+
+typedef char one_message_each[sizeof(messages) / sizeof(messages[0]) == CMN_ERRORS ? 1 : -1];
 
 const char *cmn_error(int status)
 {
@@ -396,3 +399,4 @@ const char *cmn_error(int status)
 		return "unknown error";
 	return messages[status];
 }
+#endif

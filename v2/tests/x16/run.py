@@ -20,6 +20,13 @@ Each test's comments hold, in source order:
                           x, y (320 x 240) must have colour rgb, three hex
                           digits as VERA's palette holds them; the screen
                           is recorded with the emulator's -gif
+    ; #Screen <text>      once the steps are done, the console must have
+                          shown text (the emulator's -echo), e.g. an error
+    ; #NoMessages         run without CMN.MSG beside CMN.PRG
+    ; #Sound <from> <to> <Hz>  once the steps are done, the sound from and
+                          to those times (seconds from the first sound)
+                          must have that pitch, within 2%, or with 0 be
+                          silent; the sound is recorded with -wav
 
 The emulator runs without a window or sound and is shut down when the
 test ends. X16EMU names the emulator directory, by default
@@ -73,6 +80,47 @@ def pixels(path):
         if m:
             found.append((int(m.group(1)), int(m.group(2)), m.group(3).upper()))
     return found
+
+
+def screen(path):
+    found = []
+    for line in open(path, encoding="utf-8"):
+        m = re.search(r";\s*#Screen (.*)$", line.rstrip("\n"))
+        if m:
+            found.append(m.group(1))
+    return found
+
+
+def sounds(path):
+    found = []
+    for line in open(path, encoding="utf-8"):
+        m = re.search(r";\s*#Sound ([\d.]+) ([\d.]+) ([\d.]+)\b", line)
+        if m:
+            found.append(tuple(float(g) for g in m.groups()))
+    return found
+
+
+def check_sounds(wav, wanted):
+    """Loudness and pitch (from rising zero crossings) of the left channel"""
+    import struct
+    d = open(wav, "rb").read()
+    channels = struct.unpack("<H", d[22:24])[0]
+    rate = struct.unpack("<I", d[24:28])[0]
+    # the emulator was stopped mid-recording: take every sample there is
+    i = d.index(b"data") + 8
+    n = (len(d) - i) // (2 * channels)
+    x = struct.unpack("<%dh" % (n * channels), d[i:i + 2 * n * channels])[::channels]
+    for start, end, hz in wanted:
+        part = x[int(start * rate):int(end * rate)]
+        if len(part) < int(end * rate) - int(start * rate):
+            return "sound %g-%g: the recording is too short" % (start, end)
+        mean = sum(part) / len(part)
+        rms = (sum((v - mean) ** 2 for v in part) / len(part)) ** 0.5
+        rising = sum(1 for p, q in zip(part, part[1:]) if p < mean <= q)
+        got = rising / (end - start) if rms >= 50 else 0
+        if (hz == 0) != (got == 0) or abs(got - hz) > 0.02 * hz:
+            return "sound %g-%g: expected %g Hz, found %.1f" % (start, end, hz, got)
+    return None
 
 
 def last_frame(gif):
@@ -148,6 +196,8 @@ def run(test):
             loader += 'LOAD "CMN.PRG"\nRUN:REM %s\n' % " ".join(names)
             steps += directives(prog)
         shutil.copy("bin/CMN.PRG", os.path.join(work, "CMN.PRG"))
+        if not re.search(r";\s*#NoMessages\b", open(test, encoding="utf-8").read()):
+            shutil.copy("bin/CMN.MSG", os.path.join(work, "CMN.MSG"))
         with open(os.path.join(work, "run.bas"), "w") as f:
             f.write(loader)
 
@@ -157,11 +207,15 @@ def run(test):
         server.settimeout(TIMEOUT)
         env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
         wanted = pixels(test)
+        shown = screen(test)
+        heard = sounds(test)
+        wav = os.path.join(work, "sound.wav")
         gif = os.path.join(work, "screen.gif")
         emu = subprocess.Popen(
             [os.path.join(EMU, "x16emu"), "-rom", os.path.join(EMU, "rom.bin"),
              "-warp", "-echo", "iso", "-via2", "-via2-socket", sock_path,
-             "-bas", "run.bas"] + (["-gif", gif] if wanted else []),
+             "-bas", "run.bas"] + (["-gif", gif] if wanted else [])
+            + (["-wav", wav + ",auto"] if heard else []),
             cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         conn, _ = server.accept()
         conn.settimeout(TIMEOUT)
@@ -176,13 +230,22 @@ def run(test):
                     return "expected %r, received %r" % (text, got)
         conn.close()
         server.close()
-        if wanted:
-            # let a few frames show the finished screen, then end the GIF
+        if wanted or shown or heard:
+            # let the program finish and a few frames show the screen
             time.sleep(1)
-            emu.kill()
-            emu.wait()
+            # terminated, not killed, so that the emulator saves the sound
+            emu.terminate()
+            out = emu.communicate()[0].decode("latin-1")
             emu = None
-            return check_pixels(gif, wanted)
+            for text in shown:
+                if text not in out:
+                    return "the screen did not show %r" % text
+            if heard:
+                err = check_sounds(wav, heard)
+                if err:
+                    return err
+            if wanted:
+                return check_pixels(gif, wanted)
         return None
     except (OSError, ConnectionError) as e:
         return str(e)

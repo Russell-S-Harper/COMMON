@@ -1,0 +1,4 @@
+; S5 takes no text
+RCD(T)
+	EXT(S5, 'BUSY \eR0 \eR1 x')	; #CompileError bad format in string for S5
+END(T)

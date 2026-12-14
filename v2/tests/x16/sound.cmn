@@ -1,0 +1,40 @@
+; S5 sound on the X16, checked in the emulator's recording (#Sound, in
+; seconds from the first note): two timed notes, played one after the
+; other with BUSY, then a note without a duration, which cmn silences
+; when the program ends
+
+RCD(T)
+	SET(R1, 0)				; voice 0: 440 Hz, half a second
+	SET(R2, 440)
+	SET(R3, 63)
+	SET(R4, 0.5)
+	EXT(S5, 'PLAY \eR1 \eR2 \eR3 \eR4')
+_1	EXT(S9, 'YIELD')
+	EXT(S5, 'BUSY \eR0 \eR1')
+	TST(R0)
+	BRP(_1)
+	SET(R1, 1)				; voice 1: a triangle at 880 Hz
+	SET(R2, 2)
+	SET(R3, 63)
+	EXT(S5, 'TONE \eR1 \eR2 \eR3')
+	SET(R2, 880)
+	EXT(S5, 'PLAY \eR1 \eR2 \eR3 \eR4')
+_2	EXT(S9, 'YIELD')
+	EXT(S5, 'BUSY \eR0 \eR1')
+	TST(R0)
+	BRP(_2)
+	SET(R1, 2)				; voice 2: no duration
+	SET(R2, 660)
+	SET(R4, 0)
+	EXT(S5, 'PLAY \eR1 \eR2 \eR3 \eR4')
+	SET(R0, 1000)				; about a quarter of a second
+_3	DCR(R0)
+	TST(R0)
+	BRP(_3)
+	EXT(S1, 'DEV VIA2 done')		; #DevExpect done
+	ESC
+END(T)
+; #Sound 0.05 0.45 440
+; #Sound 0.55 0.95 880
+; #Sound 1.05 1.2 660
+; #Sound 1.5 1.7 0

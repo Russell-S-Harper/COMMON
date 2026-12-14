@@ -129,6 +129,24 @@
 					baseline at y; a character other than
 					printable ASCII shows as '?'
 
+	S5	sound, on the 16 voices of the X16's programmable sound generator
+		(VERA's PSG), which every job shares: an operation name, then
+		\eRn references, as for S4. Voices are 0 to 15. A value out of
+		range is a run-time error. Targets without sound check the
+		arguments and play nothing.
+
+		TONE \eRv \eRw \eRp	voice Rv's waveform: 0 pulse, 1 sawtooth,
+					2 triangle, 3 noise; and pulse width,
+					0 to 63 (63 is a square wave)
+		PLAY \eRv \eRf \eRl \eRd	play Rf Hz (0 to 24414, with fractions)
+					at volume Rl (0 to 63) for Rd seconds
+					(0 to 1000, rounded up to sixtieths),
+					returning at once; 0 seconds plays
+					until the next PLAY on the voice,
+					volume 0 is silence
+		BUSY \eRr \eRv	Rr = 1 while voice Rv plays a note with a
+					duration, else 0; always 0 without sound
+
 	S9	control:
 
 		ABORT [message]		stop the job with CMN_ABORT; the
@@ -147,6 +165,7 @@
 #endif
 #ifdef __CX16__
 #include <cx16.h>
+#include <time.h>
 #endif
 #include "number.h"
 #include "vm.h"
@@ -1217,7 +1236,7 @@ static const char *const graphics_args[] = {"4", "012", "01012", "01012", "01012
 static const uint16_t graphics_limits[] = {320, 240, 256, 16, 2};
 
 /* int(r) from 0 to 319, else 0xFFFF, out of range of every argument; a
-   single argument, which cc65 passes in registers */
+   single argument, which cc65 passes in registers. S5 uses it too. */
 static uint16_t screen_value(int32_t r)
 {
 	/* the invalid value is negative too; below 320, r / 8 fits 16 bits */
@@ -1258,7 +1277,7 @@ static int graphics(CMN_VM *vm, const char *s)
 	r = vm->r;
 	for (k = graphics_args[code], i = 0; *k; ++k, ++i)
 		if ((v[i] = screen_value(r[regs[i]])) >= graphics_limits[*k - '0'])
-			return CMN_E_SCREEN_RANGE;
+			return CMN_E_RANGE;
 	if (code == OP_SCREEN) {
 #ifdef __CX16__
 		if (*v) {
@@ -1334,6 +1353,122 @@ static int graphics(CMN_VM *vm, const char *s)
 	return CMN_CONTINUE;
 }
 
+/*
+	S5 sound. On the Commander X16 it writes VERA's PSG registers, four
+	for each voice at $1:F9C0: the frequency word (Hz * 2^17 / 48828.125),
+	right and left bits with the volume, and the waveform with the pulse
+	width. A note with a duration ends by cmn_sound(), which cmn calls
+	between turns and which reads the KERNAL's clock, in sixtieths.
+*/
+#define VOICES		16
+
+#ifdef __CX16__
+#define PSG		0xF9C0
+/* VERA_ADDR_H: bank 1, incrementing by 1 */
+#define PSG_HIGH	0x11
+/* the voice's start, and its length in ticks, 0 for none */
+static uint16_t note_start[VOICES], note_length[VOICES];
+/* whether any voice was played, and whether a note has a duration */
+static uint8_t played, timed;
+
+/* Write PSG registers from r on: 4 * voice + 0 to 3 */
+static void psg(uint8_t r)
+{
+	VERA.control = 0;
+	VERA.address = PSG + r;
+	VERA.address_hi = PSG_HIGH;
+}
+
+void cmn_sound(int end)
+{
+	static uint16_t now, t;
+	static uint8_t v;
+
+	if (!(end ? played : timed))
+		return;
+	now = (uint16_t)clock();
+	timed = 0;
+	for (v = 0; v < VOICES; ++v) {
+		t = note_length[v];
+		if (end || (t && (uint16_t)(now - note_start[v]) >= t)) {
+			note_length[v] = 0;
+			psg(4 * v + 2);
+			VERA.data0 = 0;
+		} else if (t) {
+			timed = 1;
+		}
+	}
+}
+#else
+void cmn_sound(int end)
+{
+	(void)end;
+}
+#endif
+
+static const OPERATION sound_operations[] = {
+	{"TONE", 0, 3, 0},
+	{"PLAY", 0, 4, 1},
+	{"BUSY", 0, 2, 2},
+	{0, 0, 0, 0}
+};
+
+/* Limits of the arguments below 320, or 0 for one checked separately */
+static const uint8_t sound_limits[][4] = {{VOICES, 4, 64}, {VOICES, 0, 64, 0}, {0, VOICES}};
+
+static int sound(CMN_VM *vm, const char *s)
+{
+	const OPERATION *op;
+	uint8_t regs[4], code, i, limit;
+	uint16_t v[4];
+	uint32_t f, d;
+	int32_t *r;
+	int places, st;
+
+	if ((st = operation(s, sound_operations, &op, &places, regs, 0)) != 0 || !vm)
+		return st;
+	code = (uint8_t)op->code;
+	/* a static copy: cc65 keeps parameters on its slow stack */
+	r = vm->r;
+	for (i = 0; i < op->args; ++i)
+		if ((limit = sound_limits[code][i]) != 0 && (v[i] = screen_value(r[regs[i]])) >= limit)
+			return CMN_E_RANGE;
+	if (code == 2) {
+#ifdef __CX16__
+		cmn_sound(0);
+		r[regs[0]] = (uint16_t)(note_length[v[1]] ? CMN_SCALE : 0);
+#else
+		r[regs[0]] = 0;
+#endif
+		return CMN_CONTINUE;
+	}
+	/* as unsigned, a negative value is out of range too */
+	f = (uint32_t)r[regs[1]];
+	d = (uint32_t)r[regs[3]];
+	if (code && (f > 24414UL * CMN_SCALE || d > 1000UL * CMN_SCALE))
+		return CMN_E_RANGE;
+#ifdef __CX16__
+	if (!code) {
+		psg(4 * *v + 3);
+		VERA.data0 = (uint8_t)(v[1] << 6 | v[2]);
+		return CMN_CONTINUE;
+	}
+	/* Hz * 2^17 / 48828.125 is Hz * 64 / 23841.86; in thousandths, Hz
+	   * 1000 * 64 fits 32 bits, and a divisor below 32768 suits cc65 */
+	f = (f << 6) / 23842;
+	/* sixtieths, rounded up; cmn_sound() works out whether any are left */
+	d = (d * 3 + 49) / 50;
+	played = timed = 1;
+	note_start[*v] = (uint16_t)clock();
+	note_length[*v] = (uint16_t)d;
+	psg(4 * *v);
+	VERA.data0 = (uint8_t)f;
+	VERA.data0 = (uint8_t)(f >> 8);
+	VERA.data0 = (uint8_t)(0xC0 | v[2]);
+#endif
+	return CMN_CONTINUE;
+}
+
 /* S9 control: ABORT, optionally followed by a space and a message */
 static int control(CMN_VM *vm, const char *s)
 {
@@ -1352,7 +1487,7 @@ static int control(CMN_VM *vm, const char *s)
 HOT_END
 
 const CMN_FUNCTION cmn_functions[CMN_FUNCTIONS] = {
-	input, output, math, data, graphics, 0, 0, 0, 0, control
+	input, output, math, data, graphics, sound, 0, 0, 0, control
 };
 
 void cmn_system(CMN_VM *vm)

@@ -42,7 +42,13 @@ CL65		= CC65_HOME=$(CC65_HOME) $(CC65_HOME)/bin/cl65
 STACK		= -Wl -D,__STACKSIZE__=0x400
 CX16		= -t cx16 -O $(STACK)
 
-cx16: $(BIN)/CMN.PRG
+cx16: $(BIN)/CMN.PRG $(BIN)/CMN.MSG
+
+# The interpreter's messages, which the X16 build reads from CMN.MSG: copy
+# it to the X16 beside CMN.PRG. cmnmsg is host-only.
+$(BIN)/CMN.MSG: $(SRC)/cmnmsg.c $(SRC)/vm.c $(SRC)/number.c $(SRC)/vm.h $(SRC)/number.h $(SRC)/opcodes.h $(SRC)/target.h | $(BIN)
+	$(CC) $(CFLAGS) -o $(BIN)/cmnmsg $(SRC)/cmnmsg.c $(SRC)/vm.c $(SRC)/number.c
+	./$(BIN)/cmnmsg $@
 
 $(BIN)/CMN.PRG: $(SRC)/cmn.c $(SRC)/job.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c $(SRC)/job.h $(SRC)/vm.h $(SRC)/system.h $(SRC)/number.h $(SRC)/opcodes.h $(SRC)/target.h | $(BIN)
 	$(CL65) $(CX16) -o $@ $(SRC)/cmn.c $(SRC)/job.c $(SRC)/vm.c $(SRC)/system.c $(SRC)/number.c
@@ -64,7 +70,7 @@ test6502: $(BIN)/cmnc $(BIN)/cmn6502.prg $(BIN)/number_check $(BIN)/number6502.p
 	CMN="$(CC65_HOME)/bin/sim65 $(BIN)/cmn6502.prg" ./tests/run.sh
 
 # tests/x16/*.cmn on the CX16 build in the X16 emulator, talking over VIA2
-testx16: $(BIN)/cmnc $(BIN)/CMN.PRG
+testx16: $(BIN)/cmnc $(BIN)/CMN.PRG $(BIN)/CMN.MSG
 	./tests/x16/run.py
 
 # Fail if any source uses types wider than 32 bits or floating point

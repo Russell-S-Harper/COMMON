@@ -1,0 +1,6 @@
+; voices are 0 to 15
+RCD(T)
+	SET(R1, 16)
+	SET(R2, 0)
+	EXT(S5, 'TONE \eR1 \eR2 \eR2')	; #ExpectError argument out of range
+END(T)

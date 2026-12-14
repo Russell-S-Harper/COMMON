@@ -42,8 +42,9 @@
 #define CMN_E_SHARE_FULL	24
 #define CMN_YIELD		25	/* S9 YIELD: end this job's turn */
 #define CMN_E_TOO_LARGE		26
-#define CMN_E_SCREEN_RANGE	27
+#define CMN_E_RANGE		27
 #define CMN_E_NO_SCREEN		28
+#define CMN_ERRORS		29	/* how many results there are */
 
 typedef struct CMN_VM CMN_VM;
 
@@ -84,7 +85,10 @@ int cmn_slice(CMN_VM *vm, uint16_t n);
 int cmn_step(CMN_VM *vm);
 int cmn_run(CMN_VM *vm);
 
+/* The message for a result. On the Commander X16 the messages are read
+   from the file CMN.MSG (see job.c), which bin/cmnmsg writes */
 const char *cmn_error(int status);
+#define CMN_MESSAGE_LEN	40	/* the longest message, with its zero byte */
 
 /*
 	System functions. Each one, called with vm == 0, only checks its

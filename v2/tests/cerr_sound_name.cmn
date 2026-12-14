@@ -1,0 +1,3 @@
+RCD(T)
+	EXT(S5, 'BEEP \eR0')	; #CompileError unknown operation in string for S5
+END(T)

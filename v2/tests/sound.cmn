@@ -1,0 +1,26 @@
+; S5 sound, on a target without sound: each operation checks its
+; arguments and plays nothing, and BUSY gives 0
+
+RCD(T)
+	SET(R1, 15.9)				; int() of each value
+	SET(R2, 3)
+	SET(R3, 63)
+	EXT(S5, 'TONE \eR1 \eR2 \eR3')
+	SET(R2, 24414)				; the highest frequency
+	SET(R4, 1000)				; the longest duration
+	EXT(S5, 'PLAY \eR1 \eR2 \eR3 \eR4')
+	SET(R2, 440.5)
+	SET(R3, 0)
+	SET(R4, 0)
+	EXT(S5, 'PLAY \eR1 \eR2 \eR3 \eR4')
+	SET(R0, 5)
+	EXT(S5, 'BUSY \eR0 \eR1')
+	EXT(S1, 'CON \eD0\n')			; #Expect 0.000
+	SET(R0, 5)				; a tune's loop ends at once
+_1	EXT(S9, 'YIELD')
+	EXT(S5, 'BUSY \eR0 \eR1')
+	TST(R0)
+	BRP(_1)
+	EXT(S1, 'CON done\n')			; #Expect done
+	ESC
+END(T)
