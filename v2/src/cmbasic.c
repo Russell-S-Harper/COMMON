@@ -19,7 +19,7 @@
 	ATN, LOG and EXP through the COMMON library in ../lib, which the
 	output includes with INC; CHR$, SPC and TAB in PRINT. The Commander
 	X16's graphics statements SCREEN (a constant mode), PSET, LINE, FRAME,
-	RECT, OVAL and CHAR (a string literal), through S4, its sound statements
+	RECT, OVAL, RING and CHAR (a string literal), through S4, its sound statements
 	PSGINIT, PSGFREQ, PSGNOTE, PSGVOL, PSGWAV, PSGPAN, PSGPLAY and
 	PSGCHORD (a string literal), through S5, and SLEEP, through S9's TICKS.
 
@@ -161,6 +161,7 @@ static FOR_LOOP loops[MAX_FOR];
 static char limit_cell[MAX_FOR_IDS + 1], step_cell[MAX_FOR_IDS + 1];
 static int nloops, for_ids, labels;
 static int used_read, used_badsub, used_shrbad, used_illegal, used_psg, used_sleep, used_oval;
+static int used_ring;
 /* PSGPLAY strings, as cells (see play_statement), one string after another */
 static int32_t *play;
 static int nplay, play_strings;
@@ -1280,7 +1281,7 @@ static void screen_statement(void)
 }
 
 /* PSET, LINE, FRAME and RECT: n expressions into R0 up, for S4's
-   operation; with op "", OVAL's */
+   operation; with op "", OVAL's and RING's */
 static void draw_statement(const char *op, int n)
 {
 	char refs[32];
@@ -1293,10 +1294,9 @@ static void draw_statement(const char *op, int n)
 		value(expression(), i);
 		sprintf(refs + strlen(refs), " \\eR%d", i);
 	}
-	/* OVAL, with no operation, calls _OVAL with its values */
+	/* OVAL and RING, with no operation, call their subroutine, after */
 	if (!*op) {
 		used_oval = 1;
-		emit("\tBRS(_OVAL)\n");
 		return;
 	}
 	emit("\tEXT(S4, '%s%s')\n", op, refs);
@@ -1315,11 +1315,21 @@ static void draw_statement(const char *op, int n)
 	up by G = 4H - 8, then 8 less each pair. q is ((E / H) W / H) W, each
 	division by a whole number, which is quick, and each value below
 	S2's 2147483. A corner off the screen is S4's error, as for RECT.
+
+	RING x1,y1,x2,y2,colour, through _RING (OVAL_M 1), draws the pixels
+	of that oval with a neighbour above, below or beside them outside it.
+	Spans widen inwards, so these are each row's ends, out to below the
+	end of the row outside, whose left end is OVAL_L: from the left end to
+	max(left end, OVAL_L - 1), and the same on the right. The first pair
+	of rows takes OVAL_L as one past its middle span, so they are whole.
 */
 static void oval_routine(void)
 {
+	if (used_ring)
+		emit("_RING\n\tSET(R5, 1)\n\tBRI(_OVAL0)\n");
+	emit("_OVAL\n\tSET(R5, 0)\n_OVAL0\n\tSVD(R5, OVAL_M)\n");
 	/* corners as whole numbers, in order */
-	emit("_OVAL\n\tEXT(S2, 'FLOOR \\eR0 \\eR0')\n\tEXT(S2, 'FLOOR \\eR1 \\eR1')\n");
+	emit("\tEXT(S2, 'FLOOR \\eR0 \\eR0')\n\tEXT(S2, 'FLOOR \\eR1 \\eR1')\n");
 	emit("\tEXT(S2, 'FLOOR \\eR2 \\eR2')\n\tEXT(S2, 'FLOOR \\eR3 \\eR3')\n");
 	emit("\tCMR(R0, R2)\n\tBRL(_OVAL1)\n\tCPR(R5, R0)\n\tCPR(R0, R2)\n\tCPR(R2, R5)\n");
 	emit("_OVAL1\n\tCMR(R1, R3)\n\tBRL(_OVAL2)\n\tCPR(R5, R1)\n\tCPR(R1, R3)\n\tCPR(R3, R5)\n");
@@ -1333,14 +1343,22 @@ static void oval_routine(void)
 	/* H, E = 2H - 1 at the top, G = 4H - 8 */
 	emit("\tSUB(R2, R3, R1)\n\tINR(R2)\n\tSVD(R2, OVAL_H)\n\tADD(R0, R2, R2)\n\tDCR(R0)\n");
 	emit("\tADD(R9, R0, R0)\n\tSET(R2, 6)\n\tSUB(R9, R9, R2)\n\tSVD(R9, OVAL_G)\n");
+	emit("\tCPR(R9, R6)\n\tINR(R9)\n\tSVD(R9, OVAL_L)\n");
 	/* each pair of rows, R1 and R3 */
 	emit("_OVAL3\n\tCMR(R1, R3)\n\tBRG(_OVAL6)\n\tLDD(R9, OVAL_H)\n\tDIV(R2, R0, R9)\n");
 	emit("\tLDD(R9, OVAL_W)\n\tMUL(R2, R2, R9)\n\tLDD(R9, OVAL_H)\n\tDIV(R2, R2, R9)\n");
 	emit("\tLDD(R9, OVAL_W)\n\tMUL(R2, R2, R9)\n");
 	emit("_OVAL4\n\tCMR(R7, R2)\n\tBRG(_OVAL5)\n\tDCR(R5)\n\tINR(R6)\n\tADD(R7, R7, R8)\n");
 	emit("\tSET(R9, 8)\n\tADD(R8, R8, R9)\n\tBRI(_OVAL4)\n");
-	emit("_OVAL5\n\tEXT(S4, 'RECT \\eR5 \\eR1 \\eR6 \\eR1 \\eR4')\n");
-	emit("\tEXT(S4, 'RECT \\eR5 \\eR3 \\eR6 \\eR3 \\eR4')\n\tINR(R1)\n\tDCR(R3)\n");
+	emit("_OVAL5\n\tLDD(R9, OVAL_M)\n\tTST(R9)\n\tBRZ(_OVAL7)\n");
+	/* a ring: R2 the left part's right end, R9 the right part's left */
+	emit("\tLDD(R2, OVAL_L)\n\tDCR(R2)\n\tCMR(R2, R5)\n\tBRG(_OVAL8)\n\tCPR(R2, R5)\n");
+	emit("_OVAL8\n\tSUB(R9, R2, R5)\n\tSUB(R9, R6, R9)\n\tSVD(R5, OVAL_L)\n");
+	emit("\tEXT(S4, 'RECT \\eR5 \\eR1 \\eR2 \\eR1 \\eR4')\n\tEXT(S4, 'RECT \\eR9 \\eR1 \\eR6 \\eR1 \\eR4')\n");
+	emit("\tEXT(S4, 'RECT \\eR5 \\eR3 \\eR2 \\eR3 \\eR4')\n\tEXT(S4, 'RECT \\eR9 \\eR3 \\eR6 \\eR3 \\eR4')\n");
+	emit("\tBRI(_OVAL9)\n");
+	emit("_OVAL7\n\tEXT(S4, 'RECT \\eR5 \\eR1 \\eR6 \\eR1 \\eR4')\n");
+	emit("\tEXT(S4, 'RECT \\eR5 \\eR3 \\eR6 \\eR3 \\eR4')\n_OVAL9\n\tINR(R1)\n\tDCR(R3)\n");
 	emit("\tLDD(R9, OVAL_G)\n\tADD(R0, R0, R9)\n\tSET(R2, 8)\n\tSUB(R9, R9, R2)\n");
 	emit("\tSVD(R9, OVAL_G)\n\tBRI(_OVAL3)\n_OVAL6\n\tRTN\n");
 }
@@ -2114,9 +2132,12 @@ static void statement(int next_label)
 			break;
 		case K_OVAL:
 			draw_statement("", 5);
+			emit("\tBRS(_OVAL)\n");
 			break;
 		case K_RING:
-			fail("%s is not supported", token_name(t));
+			draw_statement("", 5);
+			used_ring = 1;
+			emit("\tBRS(_RING)\n");
 			break;
 		case K_LET:
 			t = peek();
@@ -2391,7 +2412,7 @@ static void write_data(FILE *f)
 		fprintf(f, "PSG_F\tRES(16)\n");
 	}
 	if (used_oval)
-		fprintf(f, "OVAL_W\tRES(1)\nOVAL_H\tRES(1)\nOVAL_G\tRES(1)\n");
+		fprintf(f, "OVAL_W\tRES(1)\nOVAL_H\tRES(1)\nOVAL_G\tRES(1)\nOVAL_M\tRES(1)\nOVAL_L\tRES(1)\n");
 	if (play_strings) {
 		/* the player's settings, as after PSGINIT, then the strings */
 		fprintf(f, "\tDEF(PLAY_O, 4)\n\tDEF(PLAY_T, 120)\n\tDEF(PLAY_L, 4)\n");
