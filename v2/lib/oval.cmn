@@ -1,0 +1,147 @@
+; oval.cmn: the Commander X16 BASIC's OVAL and RING, for COMMON programs,
+; drawn through S4 (cmbasic translates them to these)
+;
+;	INC('oval.cmn')			; after the program's first RCD block
+;	SET(R0, 100)
+;	SET(R1, 50)
+;	SET(R2, 140)
+;	SET(R3, 90)
+;	SET(R4, 2)
+;	BRS(OVAL)			; a red circle, 41 pixels across
+;
+; R0, R1 and R2, R3 are the corners of the box, in either order, and R4
+; the colour; R0-R9 are used. OVAL fills the oval in the box; RING draws
+; its outline, the pixels of OVAL's shape with a neighbour above, below
+; or beside them outside it. A corner off the screen, or a colour out of
+; range, is S4's error, as for RECT; so is drawing with the graphics
+; screen off.
+;
+; S4 has no oval (the KERNAL's needs the carry, which C can't pass), so
+; the shape is drawn a row at a time with RECT. In half pixels, with the
+; box W wide and H high, the row 2y = y1 + y2 + D has the pixels x where
+; (|2x - (x1 + x2)| + 1/2)^2 <= q = W^2 (H^2 - D^2) / H^2, and at least
+; the middle one or two. Without SQRT, which costs more than all the
+; rest: the rows are drawn in pairs, the top and bottom inwards, so the
+; span m = |2x - (x1 + x2)| only grows, by 2 while v = (m + 2.5)^2 <= q,
+; v going up by u = 4m + 14; E = H^2 - D^2 goes up by G = 4H - 8, then 8
+; less each pair. q is ((E / H) W / H) W, each division by a whole
+; number, which is quick, and each value below 2147483.
+;
+; For RING, spans widen inwards, so the outline is each row's ends, out
+; to below the ends of the row outside, whose left end is OVAL_L: from
+; the left end to max(left end, OVAL_L - 1), and the same on the right.
+; The first pair of rows takes OVAL_L as one past its middle span, so
+; they are whole.
+
+RCD(_OVAL)
+BGN(RING)
+	SET(R5, 1)
+	BRI(_START)
+END(RING)
+BGN(OVAL)
+	SET(R5, 0)
+	BRI(_START)
+END(OVAL)
+_START	SVD(R5, OVAL_M)
+	EXT(S2, 'FLOOR \eR0 \eR0')	; corners as whole numbers, in order
+	EXT(S2, 'FLOOR \eR1 \eR1')
+	EXT(S2, 'FLOOR \eR2 \eR2')
+	EXT(S2, 'FLOOR \eR3 \eR3')
+	CMR(R0, R2)
+	BRL(_1)
+	CPR(R5, R0)
+	CPR(R0, R2)
+	CPR(R2, R5)
+_1	CMR(R1, R3)
+	BRL(_2)
+	CPR(R5, R1)
+	CPR(R1, R3)
+	CPR(R3, R5)
+; W, and the middle one or two pixels: R5 to R6, m in R9
+_2	SUB(R9, R2, R0)
+	INR(R9)
+	SVD(R9, OVAL_W)
+	DCR(R9)
+	SET(R8, 2)
+	DIV(R9, R9, R8)
+	EXT(S2, 'FLOOR \eR9 \eR9')
+	ADD(R5, R0, R9)
+	SUB(R6, R2, R9)
+	SUB(R9, R6, R5)
+; v = (m + 2.5)^2 in R7, u = 4m + 14 in R8
+	SET(R8, 2.5)
+	ADD(R7, R9, R8)
+	MUL(R7, R7, R7)
+	ADD(R8, R9, R9)
+	ADD(R8, R8, R8)
+	SET(R9, 14)
+	ADD(R8, R8, R9)
+; H; E = 2H - 1 at the top, in R0; G = 4H - 8; OVAL_L one past the middle
+	SUB(R2, R3, R1)
+	INR(R2)
+	SVD(R2, OVAL_H)
+	ADD(R0, R2, R2)
+	DCR(R0)
+	ADD(R9, R0, R0)
+	SET(R2, 6)
+	SUB(R9, R9, R2)
+	SVD(R9, OVAL_G)
+	CPR(R9, R6)
+	INR(R9)
+	SVD(R9, OVAL_L)
+; Each pair of rows, R1 and R3: q in R2
+_3	CMR(R1, R3)
+	BRG(_6)
+	LDD(R9, OVAL_H)
+	DIV(R2, R0, R9)
+	LDD(R9, OVAL_W)
+	MUL(R2, R2, R9)
+	LDD(R9, OVAL_H)
+	DIV(R2, R2, R9)
+	LDD(R9, OVAL_W)
+	MUL(R2, R2, R9)
+_4	CMR(R7, R2)			; widened while v <= q
+	BRG(_5)
+	DCR(R5)
+	INR(R6)
+	ADD(R7, R7, R8)
+	SET(R9, 8)
+	ADD(R8, R8, R9)
+	BRI(_4)
+_5	LDD(R9, OVAL_M)
+	TST(R9)
+	BRZ(_7)
+; A ring: R2 the left part's right end, R9 the right part's left
+	LDD(R2, OVAL_L)
+	DCR(R2)
+	CMR(R2, R5)
+	BRG(_8)
+	CPR(R2, R5)
+_8	SUB(R9, R2, R5)
+	SUB(R9, R6, R9)
+	SVD(R5, OVAL_L)
+	EXT(S4, 'RECT \eR5 \eR1 \eR2 \eR1 \eR4')
+	EXT(S4, 'RECT \eR9 \eR1 \eR6 \eR1 \eR4')
+	EXT(S4, 'RECT \eR5 \eR3 \eR2 \eR3 \eR4')
+	EXT(S4, 'RECT \eR9 \eR3 \eR6 \eR3 \eR4')
+	BRI(_9)
+_7	EXT(S4, 'RECT \eR5 \eR1 \eR6 \eR1 \eR4')
+	EXT(S4, 'RECT \eR5 \eR3 \eR6 \eR3 \eR4')
+_9	INR(R1)
+	DCR(R3)
+	LDD(R9, OVAL_G)
+	ADD(R0, R0, R9)
+	SET(R2, 8)
+	SUB(R9, R9, R2)
+	SVD(R9, OVAL_G)
+	BRI(_3)
+_6	RTN
+END(_OVAL)
+
+RDT(_OVALCELLS)
+OVAL_W	RES(1)				; the box's width
+OVAL_H	RES(1)				; and height
+OVAL_G	RES(1)				; E's next step
+OVAL_M	RES(1)				; 1 for a ring
+OVAL_L	RES(1)				; the left end of the row outside
+END(_OVALCELLS)

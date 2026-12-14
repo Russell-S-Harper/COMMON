@@ -161,14 +161,15 @@ static FOR_LOOP loops[MAX_FOR];
 static char limit_cell[MAX_FOR_IDS + 1], step_cell[MAX_FOR_IDS + 1];
 static int nloops, for_ids, labels;
 static int used_read, used_badsub, used_shrbad, used_illegal, used_psg, used_sleep, used_oval;
-static int used_ring;
+/* whether the program has PSGPLAY or PSGCHORD, for PSGINIT */
+static int has_player;
 /* PSGPLAY strings, as cells (see play_statement), one string after another */
 static int32_t *play;
 static int nplay, play_strings;
 
 /* The library file for each of LOG, EXP, COS, SIN, TAN and ATN, and
    whether it is needed */
-static const char *const library[] = {"log", "exp", "sin", "sin", "sin", "atn"};
+static const char *const library[] = {"log", "exp", "trig", "trig", "trig", "atn"};
 static int used_library[6], used_power;
 static char *out;
 static size_t out_len, out_cap;
@@ -1281,7 +1282,7 @@ static void screen_statement(void)
 }
 
 /* PSET, LINE, FRAME and RECT: n expressions into R0 up, for S4's
-   operation; with op "", OVAL's and RING's */
+   operation; with op "", OVAL's and RING's (see ../lib/oval.cmn) */
 static void draw_statement(const char *op, int n)
 {
 	char refs[32];
@@ -1294,73 +1295,12 @@ static void draw_statement(const char *op, int n)
 		value(expression(), i);
 		sprintf(refs + strlen(refs), " \\eR%d", i);
 	}
-	/* OVAL and RING, with no operation, call their subroutine, after */
+	/* OVAL and RING, with no operation, call oval.cmn's, after */
 	if (!*op) {
 		used_oval = 1;
 		return;
 	}
 	emit("\tEXT(S4, '%s%s')\n", op, refs);
-}
-
-/*
-	OVAL x1,y1,x2,y2,colour: a filled oval in the box with those corners,
-	in either order, drawn by _OVAL a row at a time with S4's RECT (the
-	KERNAL's oval needs the carry, which C can't pass). In half pixels,
-	with the box W wide and H high, the row 2y = y1 + y2 + D has the
-	pixels x where (|2x - (x1 + x2)| + 1/2)^2 <= q = W^2 (H^2 - D^2) / H^2,
-	and at least the middle one or two. With no SQRT, which costs more
-	than all the rest: the rows are drawn in pairs, the top and bottom
-	inwards, so the span m = |2x - (x1 + x2)| only grows, by 2 while
-	v = (m + 2.5)^2 <= q, v going up by u = 4m + 14; E = H^2 - D^2 goes
-	up by G = 4H - 8, then 8 less each pair. q is ((E / H) W / H) W, each
-	division by a whole number, which is quick, and each value below
-	S2's 2147483. A corner off the screen is S4's error, as for RECT.
-
-	RING x1,y1,x2,y2,colour, through _RING (OVAL_M 1), draws the pixels
-	of that oval with a neighbour above, below or beside them outside it.
-	Spans widen inwards, so these are each row's ends, out to below the
-	end of the row outside, whose left end is OVAL_L: from the left end to
-	max(left end, OVAL_L - 1), and the same on the right. The first pair
-	of rows takes OVAL_L as one past its middle span, so they are whole.
-*/
-static void oval_routine(void)
-{
-	if (used_ring)
-		emit("_RING\n\tSET(R5, 1)\n\tBRI(_OVAL0)\n");
-	emit("_OVAL\n\tSET(R5, 0)\n_OVAL0\n\tSVD(R5, OVAL_M)\n");
-	/* corners as whole numbers, in order */
-	emit("\tEXT(S2, 'FLOOR \\eR0 \\eR0')\n\tEXT(S2, 'FLOOR \\eR1 \\eR1')\n");
-	emit("\tEXT(S2, 'FLOOR \\eR2 \\eR2')\n\tEXT(S2, 'FLOOR \\eR3 \\eR3')\n");
-	emit("\tCMR(R0, R2)\n\tBRL(_OVAL1)\n\tCPR(R5, R0)\n\tCPR(R0, R2)\n\tCPR(R2, R5)\n");
-	emit("_OVAL1\n\tCMR(R1, R3)\n\tBRL(_OVAL2)\n\tCPR(R5, R1)\n\tCPR(R1, R3)\n\tCPR(R3, R5)\n");
-	/* W, and the middle one or two pixels: R5 to R6, m R9 */
-	emit("_OVAL2\n\tSUB(R9, R2, R0)\n\tINR(R9)\n\tSVD(R9, OVAL_W)\n\tDCR(R9)\n");
-	emit("\tSET(R8, 2)\n\tDIV(R9, R9, R8)\n\tEXT(S2, 'FLOOR \\eR9 \\eR9')\n");
-	emit("\tADD(R5, R0, R9)\n\tSUB(R6, R2, R9)\n\tSUB(R9, R6, R5)\n");
-	/* v = (m + 2.5)^2, u = 4m + 14 */
-	emit("\tSET(R8, 2.5)\n\tADD(R7, R9, R8)\n\tMUL(R7, R7, R7)\n");
-	emit("\tADD(R8, R9, R9)\n\tADD(R8, R8, R8)\n\tSET(R9, 14)\n\tADD(R8, R8, R9)\n");
-	/* H, E = 2H - 1 at the top, G = 4H - 8 */
-	emit("\tSUB(R2, R3, R1)\n\tINR(R2)\n\tSVD(R2, OVAL_H)\n\tADD(R0, R2, R2)\n\tDCR(R0)\n");
-	emit("\tADD(R9, R0, R0)\n\tSET(R2, 6)\n\tSUB(R9, R9, R2)\n\tSVD(R9, OVAL_G)\n");
-	emit("\tCPR(R9, R6)\n\tINR(R9)\n\tSVD(R9, OVAL_L)\n");
-	/* each pair of rows, R1 and R3 */
-	emit("_OVAL3\n\tCMR(R1, R3)\n\tBRG(_OVAL6)\n\tLDD(R9, OVAL_H)\n\tDIV(R2, R0, R9)\n");
-	emit("\tLDD(R9, OVAL_W)\n\tMUL(R2, R2, R9)\n\tLDD(R9, OVAL_H)\n\tDIV(R2, R2, R9)\n");
-	emit("\tLDD(R9, OVAL_W)\n\tMUL(R2, R2, R9)\n");
-	emit("_OVAL4\n\tCMR(R7, R2)\n\tBRG(_OVAL5)\n\tDCR(R5)\n\tINR(R6)\n\tADD(R7, R7, R8)\n");
-	emit("\tSET(R9, 8)\n\tADD(R8, R8, R9)\n\tBRI(_OVAL4)\n");
-	emit("_OVAL5\n\tLDD(R9, OVAL_M)\n\tTST(R9)\n\tBRZ(_OVAL7)\n");
-	/* a ring: R2 the left part's right end, R9 the right part's left */
-	emit("\tLDD(R2, OVAL_L)\n\tDCR(R2)\n\tCMR(R2, R5)\n\tBRG(_OVAL8)\n\tCPR(R2, R5)\n");
-	emit("_OVAL8\n\tSUB(R9, R2, R5)\n\tSUB(R9, R6, R9)\n\tSVD(R5, OVAL_L)\n");
-	emit("\tEXT(S4, 'RECT \\eR5 \\eR1 \\eR2 \\eR1 \\eR4')\n\tEXT(S4, 'RECT \\eR9 \\eR1 \\eR6 \\eR1 \\eR4')\n");
-	emit("\tEXT(S4, 'RECT \\eR5 \\eR3 \\eR2 \\eR3 \\eR4')\n\tEXT(S4, 'RECT \\eR9 \\eR3 \\eR6 \\eR3 \\eR4')\n");
-	emit("\tBRI(_OVAL9)\n");
-	emit("_OVAL7\n\tEXT(S4, 'RECT \\eR5 \\eR1 \\eR6 \\eR1 \\eR4')\n");
-	emit("\tEXT(S4, 'RECT \\eR5 \\eR3 \\eR6 \\eR3 \\eR4')\n_OVAL9\n\tINR(R1)\n\tDCR(R3)\n");
-	emit("\tLDD(R9, OVAL_G)\n\tADD(R0, R0, R9)\n\tSET(R2, 8)\n\tSUB(R9, R9, R2)\n");
-	emit("\tSVD(R9, OVAL_G)\n\tBRI(_OVAL3)\n_OVAL6\n\tRTN\n");
 }
 
 /* CHAR x,y,colour,"text", with the text a string literal */
@@ -1385,85 +1325,19 @@ static void char_statement(void)
 }
 
 /* PSGFREQ, PSGNOTE, PSGVOL, PSGWAV and PSGPAN: the voice in R0 and the value in
-   R1, for a subroutine (see psg_routines) */
+   R1, for psg.cmn's routine of the same name (see ../lib/psg.cmn) */
 static void psg_statement(const char *routine)
 {
 	value(expression(), 0);
 	expect(',');
 	value(expression(), 1);
-	used_psg = used_illegal = 1;
-	emit("\tBRS(_%s)\n", routine);
-}
-
-/*
-	The X16's sound statements set a voice and leave it sounding, so
-	each voice's frequency and volume are kept in cells (PSG_F and PSG_V,
-	volume 63 to start with, as after a reset), and each statement plays
-	the voice again with S5's PLAY, without a duration; frequency 0
-	releases the note, playing it at volume 0. PSGNOTE takes a
-	byte: the octave, 0 to 7, times 16, plus the note, 1 (C) to 12 (B);
-	0 releases the note and 13 to 15 do nothing. Its frequency is octave
-	4's, from PSG_N, doubled or halved.
-*/
-static const char *const octave4[] = {
-	"261.626", "277.183", "293.665", "311.127", "329.628", "349.228",
-	"369.994", "391.995", "415.305", "440", "466.164", "493.883"
-};
-
-static void psg_routines(void)
-{
-	/* the voice, in R0: a whole number from 0 to 15 */
-	emit("_PSGVOICE\n\tEXT(S2, 'FLOOR \\eR0 \\eR0')\n\tTST(R0)\n\tBRN(_ILLQUAN)\n");
-	emit("\tSET(R2, 15)\n\tCMR(R0, R2)\n\tBRG(_ILLQUAN)\n\tRTN\n");
-	/* R1 a whole number from 0 to R2 */
-	emit("_PSGRANGE\n\tEXT(S2, 'FLOOR \\eR1 \\eR1')\n\tTST(R1)\n\tBRN(_ILLQUAN)\n");
-	emit("\tCMR(R1, R2)\n\tBRG(_ILLQUAN)\n\tRTN\n");
-	emit("_PSGFREQ\n\tBRS(_PSGVOICE)\n\tSET(R2, PSG_F)\n\tADD(R2, R2, R0)\n\tSVI(R2, R1)\n");
-	emit("\tSET(R2, PSG_V)\n\tADD(R2, R2, R0)\n\tLDI(R2, R2)\n\tSET(R3, 0)\n");
-	/* frequency 0 releases the note: silent, at volume 0 */
-	emit("\tTST(R1)\n\tBRZ(_PSGFREQ1)\n\tCPR(R3, R2)\n_PSGFREQ1\n\tSET(R4, 0)\n");
-	emit("\tEXT(S5, 'PLAY \\eR0 \\eR1 \\eR3 \\eR4')\n\tRTN\n");
-	emit("_PSGVOL\n\tBRS(_PSGVOICE)\n\tSET(R2, 63)\n\tBRS(_PSGRANGE)\n");
-	emit("\tSET(R2, PSG_V)\n\tADD(R2, R2, R0)\n\tSVI(R2, R1)\n");
-	emit("\tSET(R2, PSG_F)\n\tADD(R2, R2, R0)\n\tLDI(R2, R2)\n\tSET(R3, 0)\n");
-	emit("\tEXT(S5, 'PLAY \\eR0 \\eR2 \\eR1 \\eR3')\n\tRTN\n");
-	/* 0-63 pulse, with that width; 64-127 sawtooth, 128-191 triangle and
-	   192-255 noise, all with width 63, as the X16 does */
-	emit("_PSGWAV\n\tBRS(_PSGVOICE)\n\tSET(R2, 255)\n\tBRS(_PSGRANGE)\n");
-	emit("\tSET(R2, 64)\n\tMOD(R3, R1, R2)\n\tSUB(R1, R1, R3)\n\tDIV(R1, R1, R2)\n");
-	emit("\tTST(R1)\n\tBRZ(_PSGWAV1)\n\tSET(R3, 63)\n");
-	emit("_PSGWAV1\n\tEXT(S5, 'TONE \\eR0 \\eR1 \\eR3')\n\tRTN\n");
-	/* 1 left, 2 right, 3 both; S5's PAN applies from the next PLAY, so
-	   the voice is played again */
-	emit("_PSGPAN\n\tBRS(_PSGVOICE)\n\tSET(R2, 3)\n\tBRS(_PSGRANGE)\n\tTST(R1)\n");
-	emit("\tBRZ(_ILLQUAN)\n\tEXT(S5, 'PAN \\eR0 \\eR1')\n\tSET(R2, PSG_F)\n");
-	emit("\tADD(R2, R2, R0)\n\tLDI(R1, R2)\n\tBRI(_PSGFREQ)\n");
-	emit("_PSGNOTE\n\tBRS(_PSGVOICE)\n\tSET(R2, 127)\n\tBRS(_PSGRANGE)\n");
-	emit("\tSET(R2, 16)\n\tMOD(R3, R1, R2)\n\tSUB(R1, R1, R3)\n\tDIV(R1, R1, R2)\n");
-	emit("\tTST(R3)\n\tBRZ(_PSGNOTE3)\n\tSET(R2, 12)\n\tCMR(R3, R2)\n\tBRG(_PSGNOTE4)\n");
-	emit("\tSET(R2, PSG_N - 1)\n\tADD(R2, R2, R3)\n\tLDI(R3, R2)\n\tSET(R2, 4)\n");
-	emit("_PSGNOTE1\n\tCMR(R1, R2)\n\tBRE(_PSGNOTE3)\n\tBRL(_PSGNOTE2)\n");
-	emit("\tADD(R3, R3, R3)\n\tDCR(R1)\n\tBRI(_PSGNOTE1)\n");
-	emit("_PSGNOTE2\n\tSET(R4, 2)\n\tDIV(R3, R3, R4)\n\tINR(R1)\n\tBRI(_PSGNOTE1)\n");
-	emit("_PSGNOTE3\n\tCPR(R1, R3)\n\tBRI(_PSGFREQ)\n_PSGNOTE4\n\tRTN\n");
-	/* every voice silent, a square wave, on both sides, at volume 63 */
-	emit("_PSGINIT\n\tSET(R0, 15)\n\tSET(R1, 0)\n\tSET(R2, 63)\n\tSET(R4, 3)\n");
-	emit("_PSGINIT1\n\tEXT(S5, 'TONE \\eR0 \\eR1 \\eR2')\n\tEXT(S5, 'PAN \\eR0 \\eR4')\n");
-	emit("\tEXT(S5, 'PLAY \\eR0 \\eR1 \\eR1 \\eR1')\n");
-	emit("\tSET(R3, PSG_F)\n\tADD(R3, R3, R0)\n\tSVI(R3, R1)\n");
-	emit("\tSET(R3, PSG_V)\n\tADD(R3, R3, R0)\n\tSVI(R3, R2)\n");
-	emit("\tDCR(R0)\n\tTST(R0)\n\tBRP(_PSGINIT1)\n\tBRZ(_PSGINIT1)\n");
-	/* and PSGPLAY's settings, as at the start */
-	if (play_strings)
-		emit("\tSET(R0, 4)\n\tSVD(R0, PLAY_O)\n\tSVD(R0, PLAY_L)\n\tSET(R0, 120)\n"
-			"\tSVD(R0, PLAY_T)\n\tSET(R0, 1)\n\tSVD(R0, PLAY_S)\n\tSET(R0, 0)\n"
-			"\tSVD(R0, PLAY_D)\n");
-	emit("\tRTN\n");
+	used_psg = 1;
+	emit("\tBRS(%s)\n", routine);
 }
 
 /*
 	PSGPLAY voice,"string": the string's tokens become cells, one each,
-	read at run time by _PLAY (see play_routines). A note or rest is
+	read at run time by play.cmn's PLAY (see ../lib/play.cmn). A note or rest is
 	1 + pitch + 16 * dots + 64 * length, where the pitch is 1 (C) to 12
 	(B), 0 for C- and 13 for B+, 14 for a rest; the length 0 is the
 	default, and dots 3 the default dots too. A setting is -(1024 * op +
@@ -1529,7 +1403,7 @@ static void play_statement(int chord)
 		t[n++] = (char)upper(tok[pos++]);
 	t[n] = '\0';
 	accept('"');
-	emit("\tSET(R1, PLAY%d)\n\tBRS(%s)\n", play_strings++, chord ? "_CHORD" : "_PLAY");
+	emit("\tSET(R1, PLAY%d)\n\tBRS(%s)\n", play_strings++, chord ? "CHORD" : "PLAY");
 	/* mark where this string starts: write_data labels the cell after */
 	play_cell(PLAY_START);
 	for (i = 0; t[i]; ) {
@@ -1590,95 +1464,6 @@ static void play_statement(int chord)
 		}
 	}
 	play_cell(0);
-	used_psg = used_illegal = 1;
-}
-
-/*
-	The player: R0 the voice, R1 the index of the string's first cell.
-	Settings are kept in cells PLAY_O, PLAY_T, PLAY_L, PLAY_D (dots) and
-	PLAY_S, which carry over from one PSGPLAY to the next, as on the X16.
-	Each note's end is added to PLAY_TARGET, in ticks of S9's clock from
-	the start, and _PLAYWAIT yields until PLAY_PASSED, the ticks counted
-	so far, reaches it, so the notes keep time however long the work
-	between them takes.
-*/
-static void play_routines(void)
-{
-	/* PLAY_C is 1 for a chord: each note starts on the next voice, and
-	   is left playing, an R releasing its voice, with no waiting */
-	emit("_CHORD\n\tSET(R3, 1)\n\tBRI(_PLAY0)\n_PLAY\n\tSET(R3, 0)\n");
-	emit("_PLAY0\n\tSVD(R3, PLAY_C)\n\tBRS(_PSGVOICE)\n\tSVD(R0, PLAY_V)\n\tSVD(R1, PLAY_P)\n");
-	emit("\tEXT(S9, 'TICKS \\eR0')\n\tSVD(R0, PLAY_LAST)\n\tSET(R0, 0)\n");
-	emit("\tSVD(R0, PLAY_PASSED)\n\tSVD(R0, PLAY_TARGET)\n");
-	/* the next cell */
-	emit("_PLAY1\n\tLDD(R1, PLAY_P)\n\tLDI(R0, R1)\n\tINR(R1)\n\tSVD(R1, PLAY_P)\n");
-	emit("\tTST(R0)\n\tBRZ(_PLAYEND)\n\tBRP(_PLAYNOTE)\n");
-	/* a setting: R0 the op, R1 its argument */
-	emit("\tSET(R1, 0)\n\tSUB(R0, R1, R0)\n\tSET(R2, 1024)\n\tMOD(R1, R0, R2)\n");
-	emit("\tSUB(R0, R0, R1)\n\tDIV(R0, R0, R2)\n");
-	emit("\tSET(R2, %d)\n\tCMR(R0, R2)\n\tBRE(_PLAYO)\n", PLAY_O);
-	emit("\tSET(R2, %d)\n\tCMR(R0, R2)\n\tBRE(_PLAYUP)\n", PLAY_UP);
-	emit("\tSET(R2, %d)\n\tCMR(R0, R2)\n\tBRE(_PLAYDOWN)\n", PLAY_DOWN);
-	emit("\tSET(R2, %d)\n\tCMR(R0, R2)\n\tBRE(_PLAYT)\n", PLAY_T);
-	emit("\tSET(R2, %d)\n\tCMR(R0, R2)\n\tBRE(_PLAYS)\n", PLAY_S);
-	emit("\tSET(R2, %d)\n\tCMR(R0, R2)\n\tBRE(_PLAYV)\n", PLAY_V);
-	emit("\tSET(R2, %d)\n\tCMR(R0, R2)\n\tBRE(_PLAYI)\n", PLAY_I);
-	emit("\tSET(R2, %d)\n\tCMR(R0, R2)\n\tBRE(_PLAYPAN)\n", PLAY_PAN);
-	/* L: 4 * length + dots, length 0 keeping the length */
-	emit("\tSET(R2, 4)\n\tMOD(R3, R1, R2)\n\tSVD(R3, PLAY_D)\n\tSUB(R1, R1, R3)\n");
-	emit("\tDIV(R1, R1, R2)\n\tTST(R1)\n\tBRZ(_PLAY1)\n\tSVD(R1, PLAY_L)\n\tBRI(_PLAY1)\n");
-	emit("_PLAYO\n\tSVD(R1, PLAY_O)\n\tBRI(_PLAY1)\n");
-	emit("_PLAYUP\n\tLDD(R1, PLAY_O)\n\tSET(R2, 7)\n\tCMR(R1, R2)\n\tBRE(_PLAY1)\n");
-	emit("\tINR(R1)\n\tSVD(R1, PLAY_O)\n\tBRI(_PLAY1)\n");
-	emit("_PLAYDOWN\n\tLDD(R1, PLAY_O)\n\tTST(R1)\n\tBRZ(_PLAY1)\n");
-	emit("\tDCR(R1)\n\tSVD(R1, PLAY_O)\n\tBRI(_PLAY1)\n");
-	emit("_PLAYT\n\tSVD(R1, PLAY_T)\n\tBRI(_PLAY1)\n");
-	emit("_PLAYS\n\tSVD(R1, PLAY_S)\n\tBRI(_PLAY1)\n");
-	emit("_PLAYV\n\tLDD(R0, PLAY_V)\n\tBRS(_PSGVOL)\n\tBRI(_PLAY1)\n");
-	emit("_PLAYI\n\tLDD(R0, PLAY_V)\n\tBRS(_PSGWAV)\n\tBRI(_PLAY1)\n");
-	emit("_PLAYPAN\n\tLDD(R0, PLAY_V)\n\tBRS(_PSGPAN)\n\tBRI(_PLAY1)\n");
-	/* a note: R1 the pitch, R3 the dots, R0 the length */
-	emit("_PLAYNOTE\n\tDCR(R0)\n\tSET(R2, 16)\n\tMOD(R1, R0, R2)\n\tSUB(R0, R0, R1)\n");
-	emit("\tDIV(R0, R0, R2)\n\tSET(R2, 4)\n\tMOD(R3, R0, R2)\n\tSUB(R0, R0, R3)\n");
-	emit("\tDIV(R0, R0, R2)\n\tTST(R0)\n\tBRP(_PLAYN1)\n\tLDD(R0, PLAY_L)\n");
-	emit("_PLAYN1\n\tSET(R2, 3)\n\tCMR(R3, R2)\n\tBRL(_PLAYN2)\n\tLDD(R3, PLAY_D)\n");
-	/* its length in ticks, R2: 14400 / (length * tempo), plus half of
-	   that for a dot and a quarter more for a second */
-	emit("_PLAYN2\n\tLDD(R2, PLAY_C)\n\tTST(R2)\n\tBRZ(_PLAYN3A)\n\tBRI(_PLAYSOUND)\n");
-	emit("_PLAYN3A\n\tSET(R2, 14400)\n\tDIV(R2, R2, R0)\n\tLDD(R4, PLAY_T)\n");
-	emit("\tDIV(R2, R2, R4)\n\tCPR(R4, R2)\n\tSET(R5, 2)\n");
-	emit("_PLAYN3\n\tTST(R3)\n\tBRZ(_PLAYN4)\n\tDIV(R4, R4, R5)\n\tADD(R2, R2, R4)\n");
-	emit("\tDCR(R3)\n\tBRI(_PLAYN3)\n");
-	/* sounding for (8 - S) / 8 of it: PLAY_ON; then PLAY_TARGET */
-	emit("_PLAYN4\n\tLDD(R4, PLAY_S)\n\tSET(R5, 8)\n\tSUB(R4, R5, R4)\n");
-	emit("\tMUL(R4, R2, R4)\n\tDIV(R4, R4, R5)\n\tLDD(R5, PLAY_TARGET)\n");
-	emit("\tADD(R4, R4, R5)\n\tSVD(R4, PLAY_ON)\n\tADD(R5, R5, R2)\n\tSVD(R5, PLAY_TARGET)\n");
-	/* a rest, or a note beyond octaves 0 to 7, is silent */
-	emit("_PLAYSOUND\n\tSET(R2, 14)\n\tCMR(R1, R2)\n\tBRE(_PLAYN7)\n\tLDD(R0, PLAY_O)\n");
-	emit("\tTST(R1)\n\tBRP(_PLAYN5)\n\tSET(R1, 12)\n\tDCR(R0)\n\tTST(R0)\n\tBRN(_PLAYN7)\n");
-	emit("_PLAYN5\n\tSET(R2, 13)\n\tCMR(R1, R2)\n\tBRL(_PLAYN6)\n\tSET(R1, 1)\n");
-	emit("\tINR(R0)\n\tSET(R2, 7)\n\tCMR(R0, R2)\n\tBRG(_PLAYN7)\n");
-	emit("_PLAYN6\n\tSET(R2, 16)\n\tMUL(R0, R0, R2)\n\tADD(R1, R1, R0)\n");
-	emit("\tLDD(R0, PLAY_V)\n\tBRS(_PSGNOTE)\n");
-	emit("\tLDD(R0, PLAY_C)\n\tTST(R0)\n\tBRZ(_PLAYN8)\n\tBRI(_PLAYNEXT)\n_PLAYN8\n");
-	/* released for the rest of its length, but with S0 */
-	emit("\tLDD(R0, PLAY_S)\n\tTST(R0)\n\tBRZ(_PLAYN7)\n\tLDD(R0, PLAY_ON)\n");
-	emit("\tBRS(_PLAYWAIT)\n\tLDD(R0, PLAY_V)\n\tSET(R1, 0)\n\tBRS(_PSGFREQ)\n");
-	emit("_PLAYN7\n\tLDD(R0, PLAY_C)\n\tTST(R0)\n\tBRZ(_PLAYN9)\n");
-	/* in a chord, a rest (or a silent note) releases its voice */
-	emit("\tLDD(R0, PLAY_V)\n\tSET(R1, 0)\n\tBRS(_PSGFREQ)\n");
-	emit("_PLAYNEXT\n\tLDD(R0, PLAY_V)\n\tINR(R0)\n\tSET(R1, 16)\n\tMOD(R0, R0, R1)\n");
-	emit("\tSVD(R0, PLAY_V)\n\tBRI(_PLAY1)\n");
-	emit("_PLAYN9\n\tLDD(R0, PLAY_TARGET)\n\tBRS(_PLAYWAIT)\n\tBRI(_PLAY1)\n");
-	/* the end: the voice released, after S0 too */
-	emit("_PLAYEND\n\tLDD(R0, PLAY_C)\n\tTST(R0)\n\tBRZ(_PLAYE1)\n\tRTN\n");
-	emit("_PLAYE1\n\tLDD(R0, PLAY_V)\n\tSET(R1, 0)\n\tBRI(_PSGFREQ)\n");
-	/* until PLAY_PASSED reaches R0, yielding to other jobs */
-	emit("_PLAYWAIT\n\tLDD(R1, PLAY_PASSED)\n\tCMR(R1, R0)\n\tBRL(_PLAYW1)\n\tRTN\n");
-	emit("_PLAYW1\n\tEXT(S9, 'YIELD')\n\tEXT(S9, 'TICKS \\eR2')\n\tLDD(R3, PLAY_LAST)\n");
-	emit("\tSVD(R2, PLAY_LAST)\n\tSUB(R4, R2, R3)\n\tTST(R4)\n\tBRP(_PLAYW2)\n");
-	emit("\tBRZ(_PLAYW2)\n\tSET(R5, 65536)\n\tADD(R4, R4, R5)\n");
-	emit("_PLAYW2\n\tADD(R1, R1, R4)\n\tSVD(R1, PLAY_PASSED)\n\tBRI(_PLAYWAIT)\n");
 }
 
 /* Statements */
@@ -2097,8 +1882,11 @@ static void statement(int next_label)
 			char_statement();
 			break;
 		case K_PSGINIT:
-			used_psg = used_illegal = 1;
-			emit("\tBRS(_PSGINIT)\n");
+			used_psg = 1;
+			emit("\tBRS(PSGINIT)\n");
+			/* and PSGPLAY's settings, as on the X16 */
+			if (has_player)
+				emit("\tBRS(PLAYINIT)\n");
 			break;
 		case K_PSGFREQ:
 			psg_statement("PSGFREQ");
@@ -2118,8 +1906,8 @@ static void statement(int next_label)
 				emit("\tSET(R0, 0)\n");
 			else
 				value(expression(), 0);
-			used_sleep = used_illegal = 1;
-			emit("\tBRS(_SLEEP)\n");
+			used_sleep = 1;
+			emit("\tBRS(SLEEP)\n");
 			break;
 		case K_PSGPLAY:
 			play_statement(0);
@@ -2132,12 +1920,11 @@ static void statement(int next_label)
 			break;
 		case K_OVAL:
 			draw_statement("", 5);
-			emit("\tBRS(_OVAL)\n");
+			emit("\tBRS(OVAL)\n");
 			break;
 		case K_RING:
 			draw_statement("", 5);
-			used_ring = 1;
-			emit("\tBRS(_RING)\n");
+			emit("\tBRS(RING)\n");
 			break;
 		case K_LET:
 			t = peek();
@@ -2403,29 +2190,13 @@ static void write_data(FILE *f)
 		for (i = 0; i < ndata; ++i)
 			fprintf(f, "\tDEF(D_%d, %s)\n", i, number_text(data[i]));
 	}
-	if (used_psg) {
-		/* octave 4 from C, each voice's volume, then frequency */
-		for (i = 0; i < 12; ++i)
-			fprintf(f, "\tDEF(PSG_N%s%.0d, %s)\n", i ? "_" : "", i, octave4[i]);
-		for (i = 0; i < 16; ++i)
-			fprintf(f, "\tDEF(PSG_V%s%.0d, 63)\n", i ? "_" : "", i);
-		fprintf(f, "PSG_F\tRES(16)\n");
-	}
-	if (used_oval)
-		fprintf(f, "OVAL_W\tRES(1)\nOVAL_H\tRES(1)\nOVAL_G\tRES(1)\nOVAL_M\tRES(1)\nOVAL_L\tRES(1)\n");
-	if (play_strings) {
-		/* the player's settings, as after PSGINIT, then the strings */
-		fprintf(f, "\tDEF(PLAY_O, 4)\n\tDEF(PLAY_T, 120)\n\tDEF(PLAY_L, 4)\n");
-		fprintf(f, "\tDEF(PLAY_D, 0)\n\tDEF(PLAY_S, 1)\n");
-		for (i = 0, j = 0; i < nplay; ++i) {
-			if (play[i] == PLAY_START) {
-				fprintf(f, "\tDEF(PLAY%d, %ld)\n", j++, (long)play[++i]);
-				continue;
-			}
-			fprintf(f, "\tDEF(PLAY%d_%d, %ld)\n", j - 1, i, (long)play[i]);
+	/* PSGPLAY's and PSGCHORD's strings (see play_statement) */
+	for (i = 0, j = 0; i < nplay; ++i) {
+		if (play[i] == PLAY_START) {
+			fprintf(f, "\tDEF(PLAY%d, %ld)\n", j++, (long)play[++i]);
+			continue;
 		}
-		fprintf(f, "PLAY_V\tRES(1)\nPLAY_P\tRES(1)\nPLAY_LAST\tRES(1)\n");
-		fprintf(f, "PLAY_PASSED\tRES(1)\nPLAY_TARGET\tRES(1)\nPLAY_ON\tRES(1)\nPLAY_C\tRES(1)\n");
+		fprintf(f, "\tDEF(PLAY%d_%d, %ld)\n", j - 1, i, (long)play[i]);
 	}
 	for (i = 0; i < nscalars; ++i)
 		fprintf(f, "%s\tRES(1)%s%s\n", cell_label(0, scalars[i]),
@@ -2495,6 +2266,11 @@ int main(int argc, char **argv)
 
 	emit("; Translated from %s by cmbasic. Each BASIC line is followed by its code.\n\n",
 		source);
+	/* a PSGPLAY or PSGCHORD anywhere: PSGINIT resets its settings */
+	for (current = 0; current < nlines; ++current)
+		for (i = 0; i < lines[current].count; ++i)
+			if (lines[current].tokens[i] == K_PSGPLAY || lines[current].tokens[i] == K_PSGCHORD)
+				has_player = 1;
 	emit("RCD(BASIC)\n");
 	for (current = 0; current < nlines; ++current) {
 		emit("; %s\nL%lu\n", lines[current].text, (unsigned long)lines[current].number);
@@ -2523,26 +2299,6 @@ int main(int argc, char **argv)
 		emit("\tMOD(R2, R1, R2)\n\tTST(R2)\n\tPOP(R2)\n\tBRZ(_POWER1)\n\tBRI(_ILLQUAN)\n");
 		emit("_POWER1\n\tBRI(POW)\n");
 	}
-	if (used_psg)
-		psg_routines();
-	if (play_strings)
-		play_routines();
-	if (used_oval)
-		oval_routine();
-	if (used_sleep) {
-		/*
-			SLEEP n, from 0 to 65535, waits for n + 1 ticks of S9's clock,
-			which counts sixtieths to 65535 and starts again, so the ticks
-			between reads are added up; YIELD lets other jobs run meanwhile
-		*/
-		emit("_SLEEP\n\tEXT(S2, 'FLOOR \\eR0 \\eR0')\n\tTST(R0)\n\tBRN(_ILLQUAN)\n");
-		emit("\tSET(R1, 65535)\n\tCMR(R0, R1)\n\tBRG(_ILLQUAN)\n");
-		emit("\tEXT(S9, 'TICKS \\eR1')\n\tSET(R2, 0)\n");
-		emit("_SLEEP1\n\tEXT(S9, 'YIELD')\n\tEXT(S9, 'TICKS \\eR3')\n\tSUB(R4, R3, R1)\n");
-		emit("\tTST(R4)\n\tBRP(_SLEEP2)\n\tBRZ(_SLEEP2)\n\tSET(R5, 65536)\n\tADD(R4, R4, R5)\n");
-		emit("_SLEEP2\n\tADD(R2, R2, R4)\n\tCPR(R1, R3)\n\tCMR(R2, R0)\n");
-		emit("\tBRL(_SLEEP1)\n\tBRE(_SLEEP1)\n\tRTN\n");
-	}
 	if (used_illegal)
 		emit("_ILLQUAN\n\tEXT(S9, 'ABORT ?ILLEGAL QUANTITY ERROR')\n");
 	if (used_read) {
@@ -2558,6 +2314,15 @@ int main(int argc, char **argv)
 			emit("INC('%s.cmn')\n", library[i]);
 	if (used_power)
 		emit("INC('pow.cmn')\n");
+	/* the X16's statements (play.cmn reads in psg.cmn) */
+	if (play_strings)
+		emit("INC('play.cmn')\n");
+	else if (used_psg)
+		emit("INC('psg.cmn')\n");
+	if (used_oval)
+		emit("INC('oval.cmn')\n");
+	if (used_sleep)
+		emit("INC('sleep.cmn')\n");
 
 	if (errors) {
 		fprintf(stderr, "%d error%s\n", errors, errors == 1 ? "" : "s");

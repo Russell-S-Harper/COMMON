@@ -172,11 +172,11 @@ These are the same as v1 (see `src/opcodes.h` for the encodings), with these cha
             EXT(S1, 'CON \eD0\n')
             ESC
     END(MAIN)
-    INC('sin.cmn')
+    INC('trig.cmn')
 
 | File | Functions | Bytes | Accuracy |
 |---|---|---|---|
-| `sin.cmn` | `SIN`, `COS`, `TAN` (radians) | 388 | Within .001 for any argument. `TAN` too while it is below 10 in size; nearer its poles the error grows with it, to about 1 part in 10000 below 100. |
+| `trig.cmn` | `SIN`, `COS`, `TAN` (radians) | 388 | Within .001 for any argument. `TAN` too while it is below 10 in size; nearer its poles the error grows with it, to about 1 part in 10000 below 100. |
 | `atn.cmn` | `ATN` (radians) | 180 | Within .001 |
 | `exp.cmn` | `EXP` | 336 | Within .001 up to about 7, then to seven significant digits. Above 14.579 the result is too large: O is set and `R0` is invalid. Below -8 it is 0, with U set. |
 | `log.cmn` | `LOG` (natural) | 212 | Within .001. For zero or less, O is set and `R0` is invalid. |
@@ -185,6 +185,15 @@ These are the same as v1 (see `src/opcodes.h` for the encodings), with these cha
 Each function also has a K form, `KSIN`, `KCOS`, `KTAN`, `KATN`, `KEXP` and `KLOG`, which gives the result times 1000 and so keeps six decimal places: `KSIN` of .5 is 479.426. Use one where a result is scaled up or combined with others, and divide by 1000 once the extra places are no longer needed. `KSIN`, `KCOS`, `KATN` and `KLOG` are within .000003. `KTAN` and `KEXP` keep about six and seven significant digits, as `TAN` and `EXP` do. Their range is smaller: `KTAN` up to 2147, `KEXP` for x up to 7.672 (and 0 below -15.2). `EXPK` goes the other way, taking its argument times 1000 as `KLOG` gives it, so `POW` works out x^y as `EXPK` of y times `KLOG(x)`, with six decimal places throughout.
 
 Inside, values are kept in thousandths: 785.398 stands for .785398, so the steps keep six decimal places. The arguments are reduced to a small range (a quarter turn for `SIN`, a power of 2 for `EXP` and `LOG`), and then a short polynomial, a minimax fit with errors below .000001, does the rest. On the X16, a call takes about 25–40 ms, `TAN` about 55 ms and `POW` about 70 ms (18 ms for a whole number to a whole power).
+
+`lib/` also holds the Commander X16 BASIC's sound and drawing statements that S4 and S5 don't have as they stand, which `cmbasic` translates to calls of these. A COMMON program may call them too. They take their arguments in registers, use some registers (each file says which), and stop the job with `?ILLEGAL QUANTITY ERROR` for a value out of range, as X16 BASIC does:
+
+| File | Routines | Bytes |
+|---|---|---|
+| `psg.cmn` | `PSGINIT`, and `PSGFREQ`, `PSGNOTE`, `PSGVOL`, `PSGWAV`, `PSGPAN` with the voice in `R0` and the value in `R1` | 780 |
+| `play.cmn` | `PLAY` and `CHORD`: voice `R0`, and in `R1` the first of a string's cells, as `cmbasic` writes them (the file describes them); `PLAYINIT` | 712, and reads in `psg.cmn` |
+| `oval.cmn` | `OVAL` and `RING`: corners `R0`, `R1` and `R2`, `R3`, colour `R4` | 472 |
+| `sleep.cmn` | `SLEEP`: `R0` + 1 sixtieths | 132 |
 
 ## Strings and system functions
 
@@ -414,7 +423,7 @@ The Commander X16's graphics and sound statements are translated to [S4](#s4-gra
 |---|---|
 | `SCREEN mode` | The mode must be a constant: `$80` (128) for the graphics screen, or a text mode from 0 to 11, which goes back to the text mode in use before rather than to that mode. |
 | `PSET x,y,c`, `LINE x1,y1,x2,y2,c`, `FRAME x1,y1,x2,y2,c`, `RECT x1,y1,x2,y2,c` | S4's operations of the same names. The colour is required. A value out of range, as for S4, is a run-time error ("argument out of range"). |
-| `OVAL x1,y1,x2,y2,c` | A filled oval in the box with those corners, in either order. S4 has no oval, so a subroutine in the program draws it a row at a time with `RECT`: on the X16, about a quarter of a second for a circle 41 pixels across and a second and a half for one filling the screen. A row has the pixels whose middles, out by half a pixel, are inside the oval, and at least its middle one or two. |
+| `OVAL x1,y1,x2,y2,c` | A filled oval in the box with those corners, in either order. S4 has no oval, so `oval.cmn` draws it a row at a time with `RECT`: on the X16, about a quarter of a second for a circle 41 pixels across and a second and a half for one filling the screen. A row has the pixels whose middles, out by half a pixel, are inside the oval, and at least its middle one or two. |
 | `RING x1,y1,x2,y2,c` | The outline of `OVAL`'s shape: its pixels with a neighbour above, below or beside them outside it. Drawn the same way, it takes about 40% longer: on the X16, about a third of a second for a circle 41 pixels across. |
 | `CHAR x,y,c,"text"` | The text must be a string in quotes, since there are no string variables. Characters other than printable ASCII, such as the X16's codes for bold or underline, show as `?`. |
 | `PSGINIT` | Every voice silent, a square wave, on both sides, at volume 63 |
@@ -425,9 +434,9 @@ The Commander X16's graphics and sound statements are translated to [S4](#s4-gra
 | `PSGCHORD voice,"string"` | Starts the string's notes together, the first on the voice and each one after on the next voice, voice 0 following 15, and returns at once, leaving them playing; `R` releases its voice |
 | `SLEEP [n]` | Waits for n + 1 ticks of S9's `TICKS` clock (sixtieths of a second), n from 0 to 65535, or else `?ILLEGAL QUANTITY ERROR`. `SLEEP` alone is `SLEEP 0`. Other jobs run meanwhile. Off the X16, where the clock is simulated, it takes n + 1 readings of the clock, without waiting. |
 
-A voice outside 0 to 15, or a note, volume, waveform or panning out of its range, stops the job with `?ILLEGAL QUANTITY ERROR`. Each voice's frequency and volume are kept in data cells of the program, `PSG_F` and `PSG_V`, so that `PSGVOL` can play the voice's note again. Time notes with `SLEEP`: a `FOR` loop, as in some of the X16's own examples, runs at the interpreter's speed, not BASIC's. The X16's other statements are not translated.
+A voice outside 0 to 15, or a note, volume, waveform or panning out of its range, stops the job with `?ILLEGAL QUANTITY ERROR`. Each voice's frequency and volume are kept in `psg.cmn`'s cells, `PSG_F` and `PSG_V`, so that `PSGVOL` can play the voice's note again. Time notes with `SLEEP`: a `FOR` loop, as in some of the X16's own examples, runs at the interpreter's speed, not BASIC's. The X16's other statements are not translated.
 
-`PSGPLAY`'s and `PSGCHORD`'s string is the X16's music language: notes `A` to `G`, each with `+` or `-`, a length and up to two dots, `R` for a rest, and `O` (octave 0 to 7), `>`, `<`, `L` (length and dots), `T` (tempo, 1 to 255 quarter notes a minute), `S` (spacing, 0 to 7: a note sounds for (8 - S) / 8 of its length), `V` (volume, 0 to 63), `I` (waveform, as `PSGWAV`) and `P` (panning, as `PSGPAN`). The tempo, octave, length and spacing carry over from one statement to the next, `PSGPLAY` or `PSGCHORD`, and `PSGINIT` resets them to `T120 O4 L4 S1`. `K` and unknown characters are ignored, as on the X16. The string must be in quotes, because there are no string variables. `cmbasic` checks it and turns it into data cells, one a token, and a subroutine in the program plays them. In a chord, lengths and settings other than the octave, volume and waveform make no difference to the notes, but they still carry over, and `V`, `I` and `P` apply to the voice of the next note. In `PSGPLAY`, each note's end is counted from the start of the string in S9's sixtieths, keeping fractions, so the notes keep time while other jobs run between them. A sharp B or a flat C beyond octaves 0 to 7 is silent. Off the X16 the notes are checked but not heard, and the clock is simulated.
+`PSGPLAY`'s and `PSGCHORD`'s string is the X16's music language: notes `A` to `G`, each with `+` or `-`, a length and up to two dots, `R` for a rest, and `O` (octave 0 to 7), `>`, `<`, `L` (length and dots), `T` (tempo, 1 to 255 quarter notes a minute), `S` (spacing, 0 to 7: a note sounds for (8 - S) / 8 of its length), `V` (volume, 0 to 63), `I` (waveform, as `PSGWAV`) and `P` (panning, as `PSGPAN`). The tempo, octave, length and spacing carry over from one statement to the next, `PSGPLAY` or `PSGCHORD`, and `PSGINIT` resets them to `T120 O4 L4 S1`. `K` and unknown characters are ignored, as on the X16. The string must be in quotes, because there are no string variables. `cmbasic` checks it and turns it into data cells, one a token, and `play.cmn` plays them. In a chord, lengths and settings other than the octave, volume and waveform make no difference to the notes, but they still carry over, and `V`, `I` and `P` apply to the voice of the next note. In `PSGPLAY`, each note's end is counted from the start of the string in S9's sixtieths, keeping fractions, so the notes keep time while other jobs run between them. A sharp B or a flat C beyond octaves 0 to 7 is silent. Off the X16 the notes are checked but not heard, and the clock is simulated.
 
 Two extensions, not in BASIC V2, reach [Sharing](#sharing) between jobs:
 
@@ -471,5 +480,5 @@ The loader checks that the sizes match the file and that the string pool ends wi
 * `src/system.c`: the system functions, also linked into `cmnc` for checking strings
 * `src/job.[ch]`: a block of memory for each job, a bank of extended memory on the X16
 * `src/cmn.c`: the hosted interpreter (loading jobs, taking turns, tracing)
-* `lib/`: math functions written in COMMON, for `INC`
+* `lib/`: math functions, and the X16 BASIC's sound and drawing statements, written in COMMON, for `INC`
 * `tests/`: test programs, `run.sh`, `number_check.c`, a host-only check against 64-bit arithmetic, and `number6502.c`, which checks `number.c` as compiled by cc65 against cases `number_check -w` writes

@@ -278,9 +278,9 @@ _12	EXT(S1, 'CON \eD0\n')		; #Expect ?
 _5	ESC
 END(MAIN)
 
-INC('sin.cmn')
+INC('trig.cmn')
 INC('atn.cmn')
 INC('exp.cmn')
 INC('log.cmn')
-INC('sin.cmn')			; a file is read once
+INC('trig.cmn')			; a file is read once
 INC('pow.cmn')			; which reads log.cmn and exp.cmn again: once

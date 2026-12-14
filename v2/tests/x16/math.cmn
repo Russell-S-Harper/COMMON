@@ -24,7 +24,7 @@ RCD(T)
 	ESC
 END(T)
 
-INC('sin.cmn')
+INC('trig.cmn')
 INC('atn.cmn')
 INC('exp.cmn')
 INC('log.cmn')

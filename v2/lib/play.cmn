@@ -1,0 +1,284 @@
+; play.cmn: the Commander X16 BASIC's PSGPLAY and PSGCHORD, for COMMON
+; programs (cmbasic translates them to these)
+;
+;	INC('play.cmn')			; after the program's first RCD block
+;	SET(R0, 0)
+;	SET(R1, TUNE)			; the first of the tune's cells
+;	BRS(PLAY)			; plays them on voice 0, then returns
+;
+; PLAY plays a string of notes on voice R0, from 0 to 15, and returns
+; when they end; CHORD starts each note on the next voice, voice 0
+; following 15, and returns at once, leaving them playing, a rest
+; releasing its voice. The string is cells, one for each of the X16's
+; tokens (cmbasic writes them from the string, checked), from the cell
+; R1 indexes:
+;
+;	a note or rest	1 + pitch + 16 * dots + 64 * length, where the pitch
+;			is 1 (C) to 12 (B), 0 for C- and 13 for B+, 14 for a
+;			rest; length 0 is the default, and dots 3 the default
+;			dots
+;	a setting	-(1024 * op + argument), op 1 O (octave 0 to 7), 2 >,
+;			3 <, 4 T (tempo 1 to 255), 5 S (spacing 0 to 7), 6 V
+;			(volume 0 to 63), 7 I (waveform, as PSGWAV), 8 L
+;			(4 * length + dots, length 0 keeping it), 9 P (1 to 3)
+;	the end		0
+;
+; The settings, PLAY_O, PLAY_T, PLAY_L, PLAY_D (dots) and PLAY_S, carry
+; over from one string to the next, as on the X16, and PLAYINIT sets
+; them as at the start: T120 O4 L4 S1. R0-R5 are used, and R6-R9 kept. A
+; voice out of range stops the job with ?ILLEGAL QUANTITY ERROR. This
+; file reads in psg.cmn.
+;
+; Each note's end is added to PLAY_TARGET, in sixtieths of S9's clock
+; from the string's start, fractions kept, and _WAIT yields until
+; PLAY_PASSED, the sixtieths counted so far, reaches it, so the notes keep
+; time however long the work between them takes.
+
+INC('psg.cmn')
+
+RCD(_PLAY)
+BGN(CHORD)
+	SET(R3, 1)
+	BRI(_START)
+END(CHORD)
+BGN(PLAY)
+	SET(R3, 0)
+	BRI(_START)
+END(PLAY)
+BGN(PLAYINIT)
+	SET(R0, 4)
+	SVD(R0, PLAY_O)
+	SVD(R0, PLAY_L)
+	SET(R0, 120)
+	SVD(R0, PLAY_T)
+	SET(R0, 1)
+	SVD(R0, PLAY_S)
+	SET(R0, 0)
+	SVD(R0, PLAY_D)
+	RTN
+END(PLAYINIT)
+_START	SVD(R3, PLAY_C)
+	BRS(PSGVOICE)
+	SVD(R0, PLAY_V)
+	SVD(R1, PLAY_P)
+	EXT(S9, 'TICKS \eR0')
+	SVD(R0, PLAY_LAST)
+	SET(R0, 0)
+	SVD(R0, PLAY_PASSED)
+	SVD(R0, PLAY_TARGET)
+; The next cell
+_NEXT	LDD(R1, PLAY_P)
+	LDI(R0, R1)
+	INR(R1)
+	SVD(R1, PLAY_P)
+	TST(R0)
+	BRZ(_END)
+	BRP(_NOTE)
+; A setting: R0 the op, R1 its argument
+	SET(R1, 0)
+	SUB(R0, R1, R0)
+	SET(R2, 1024)
+	MOD(R1, R0, R2)
+	SUB(R0, R0, R1)
+	DIV(R0, R0, R2)
+	SET(R2, 1)
+	CMR(R0, R2)
+	BRE(_O)
+	SET(R2, 2)
+	CMR(R0, R2)
+	BRE(_UP)
+	SET(R2, 3)
+	CMR(R0, R2)
+	BRE(_DOWN)
+	SET(R2, 4)
+	CMR(R0, R2)
+	BRE(_T)
+	SET(R2, 5)
+	CMR(R0, R2)
+	BRE(_S)
+	SET(R2, 6)
+	CMR(R0, R2)
+	BRE(_V)
+	SET(R2, 7)
+	CMR(R0, R2)
+	BRE(_I)
+	SET(R2, 9)
+	CMR(R0, R2)
+	BRE(_P)
+	SET(R2, 4)			; L: 4 * length + dots
+	MOD(R3, R1, R2)
+	SVD(R3, PLAY_D)
+	SUB(R1, R1, R3)
+	DIV(R1, R1, R2)
+	TST(R1)
+	BRZ(_NEXT)
+	SVD(R1, PLAY_L)
+	BRI(_NEXT)
+_O	SVD(R1, PLAY_O)
+	BRI(_NEXT)
+_UP	LDD(R1, PLAY_O)
+	SET(R2, 7)
+	CMR(R1, R2)
+	BRE(_NEXT)
+	INR(R1)
+	SVD(R1, PLAY_O)
+	BRI(_NEXT)
+_DOWN	LDD(R1, PLAY_O)
+	TST(R1)
+	BRZ(_NEXT)
+	DCR(R1)
+	SVD(R1, PLAY_O)
+	BRI(_NEXT)
+_T	SVD(R1, PLAY_T)
+	BRI(_NEXT)
+_S	SVD(R1, PLAY_S)
+	BRI(_NEXT)
+_V	LDD(R0, PLAY_V)
+	BRS(PSGVOL)
+	BRI(_NEXT)
+_I	LDD(R0, PLAY_V)
+	BRS(PSGWAV)
+	BRI(_NEXT)
+_P	LDD(R0, PLAY_V)
+	BRS(PSGPAN)
+	BRI(_NEXT)
+; A note: R1 the pitch, R3 the dots, R0 the length
+_NOTE	DCR(R0)
+	SET(R2, 16)
+	MOD(R1, R0, R2)
+	SUB(R0, R0, R1)
+	DIV(R0, R0, R2)
+	SET(R2, 4)
+	MOD(R3, R0, R2)
+	SUB(R0, R0, R3)
+	DIV(R0, R0, R2)
+	TST(R0)
+	BRP(_1)
+	LDD(R0, PLAY_L)
+_1	SET(R2, 3)
+	CMR(R3, R2)
+	BRL(_2)
+	LDD(R3, PLAY_D)
+_2	LDD(R2, PLAY_C)
+	TST(R2)
+	BRZ(_3)
+	BRI(_SOUND)			; a chord doesn't wait
+; Its length in sixtieths, R2: 14400 / (length * tempo), plus half of
+; that for a dot and a quarter more for a second
+_3	SET(R2, 14400)
+	DIV(R2, R2, R0)
+	LDD(R4, PLAY_T)
+	DIV(R2, R2, R4)
+	CPR(R4, R2)
+	SET(R5, 2)
+_4	TST(R3)
+	BRZ(_5)
+	DIV(R4, R4, R5)
+	ADD(R2, R2, R4)
+	DCR(R3)
+	BRI(_4)
+; Sounding for (8 - S) / 8 of it, to PLAY_ON; then PLAY_TARGET
+_5	LDD(R4, PLAY_S)
+	SET(R5, 8)
+	SUB(R4, R5, R4)
+	MUL(R4, R2, R4)
+	DIV(R4, R4, R5)
+	LDD(R5, PLAY_TARGET)
+	ADD(R4, R4, R5)
+	SVD(R4, PLAY_ON)
+	ADD(R5, R5, R2)
+	SVD(R5, PLAY_TARGET)
+; A rest, or a note beyond octaves 0 to 7, is silent
+_SOUND	SET(R2, 14)
+	CMR(R1, R2)
+	BRE(_SILENT)
+	LDD(R0, PLAY_O)
+	TST(R1)
+	BRP(_6)
+	SET(R1, 12)			; C-: B an octave down
+	DCR(R0)
+	TST(R0)
+	BRN(_SILENT)
+_6	SET(R2, 13)
+	CMR(R1, R2)
+	BRL(_7)
+	SET(R1, 1)			; B+: C an octave up
+	INR(R0)
+	SET(R2, 7)
+	CMR(R0, R2)
+	BRG(_SILENT)
+_7	SET(R2, 16)
+	MUL(R0, R0, R2)
+	ADD(R1, R1, R0)
+	LDD(R0, PLAY_V)
+	BRS(PSGNOTE)
+	LDD(R0, PLAY_C)
+	TST(R0)
+	BRZ(_8)
+	BRI(_VOICE)
+; Released for the rest of its length, but with S0
+_8	LDD(R0, PLAY_S)
+	TST(R0)
+	BRZ(_SILENT)
+	LDD(R0, PLAY_ON)
+	BRS(_WAIT)
+	LDD(R0, PLAY_V)
+	SET(R1, 0)
+	BRS(PSGFREQ)
+_SILENT	LDD(R0, PLAY_C)
+	TST(R0)
+	BRZ(_9)
+	LDD(R0, PLAY_V)			; in a chord, a rest releases its voice
+	SET(R1, 0)
+	BRS(PSGFREQ)
+_VOICE	LDD(R0, PLAY_V)			; and the chord goes on to the next
+	INR(R0)
+	SET(R1, 16)
+	MOD(R0, R0, R1)
+	SVD(R0, PLAY_V)
+	BRI(_NEXT)
+_9	LDD(R0, PLAY_TARGET)
+	BRS(_WAIT)
+	BRI(_NEXT)
+; The end: the voice released, after S0 too, but a chord left playing
+_END	LDD(R0, PLAY_C)
+	TST(R0)
+	BRZ(_10)
+	RTN
+_10	LDD(R0, PLAY_V)
+	SET(R1, 0)
+	BRI(PSGFREQ)
+; Until PLAY_PASSED reaches R0, yielding to other jobs
+_WAIT	LDD(R1, PLAY_PASSED)
+	CMR(R1, R0)
+	BRL(_11)
+	RTN
+_11	EXT(S9, 'YIELD')
+	EXT(S9, 'TICKS \eR2')
+	LDD(R3, PLAY_LAST)
+	SVD(R2, PLAY_LAST)
+	SUB(R4, R2, R3)
+	TST(R4)
+	BRP(_12)
+	BRZ(_12)
+	SET(R5, 65536)			; the clock went round
+	ADD(R4, R4, R5)
+_12	ADD(R1, R1, R4)
+	SVD(R1, PLAY_PASSED)
+	BRI(_WAIT)
+END(_PLAY)
+
+RDT(_PLAYCELLS)
+	DEF(PLAY_O, 4)			; the settings, as after PLAYINIT
+	DEF(PLAY_T, 120)
+	DEF(PLAY_L, 4)
+	DEF(PLAY_D, 0)
+	DEF(PLAY_S, 1)
+PLAY_V	RES(1)				; the voice
+PLAY_P	RES(1)				; the next cell
+PLAY_C	RES(1)				; 1 for a chord
+PLAY_LAST	RES(1)			; S9's clock when last read
+PLAY_PASSED	RES(1)
+PLAY_TARGET	RES(1)
+PLAY_ON	RES(1)				; when the note is released
+END(_PLAYCELLS)
