@@ -1,6 +1,9 @@
-; S1 SHR on the Commander X16 leaves numbers in golden RAM, where the
-; next program run by the interpreter reads them.
+; SHRPUT on the Commander X16 leaves numbers in golden RAM, where the
+; next program run by the interpreter reads them with -R (see
+; parts/shr_read.cas). This one runs with -R too, but first in a
+; fresh machine, where golden RAM doesn't hold the slots: they start clear.
 
+; #Resume
 ; #Then parts/shr_read.cas
 
 RCD(T)

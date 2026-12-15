@@ -399,16 +399,18 @@ static int32_t rnd(CMN_VM *vm, int32_t v)
 /*
 	The shared slots, numbered 0-254, which SHRPUT sets and SHRGET reads,
 	in this program or a later one. On the Commander X16 they are in
-	golden RAM, $0400-$07FF, which keeps its contents from one run of the
-	interpreter to the next; elsewhere they last for one run. The area
-	is "SHR" and a version byte, then the slots, 4 bytes each, least
-	significant first. A slot never written holds the invalid value. If
-	the area doesn't start as it should, as at power on, every slot is
-	cleared on first use.
+	golden RAM, $0400-$07FF, which keeps its contents through a reset;
+	elsewhere they last for one run. The area is "SHR" and a version
+	byte, then the slots, 4 bytes each, least significant first. A slot
+	never written holds the invalid value. Every slot is cleared on first
+	use, unless cmn_resume is set (-r) and the area starts as it
+	should: then a run carries on with the slots an earlier run left.
 */
 #define SHARE_SIZE	1024
 #define SHARE_HEAD	4
 #define SLOTS		255
+
+uint8_t cmn_resume;
 
 #ifdef __CX16__
 #define share		((uint8_t *)0x0400)
@@ -424,7 +426,7 @@ static int32_t *slot(uint16_t i)
 
 	if (!checked) {
 		checked = 1;
-		if (!(share[0] == 'S' && share[1] == 'H' && share[2] == 'R' && share[3] == 3)) {
+		if (!(cmn_resume && share[0] == 'S' && share[1] == 'H' && share[2] == 'R' && share[3] == 3)) {
 			for (k = 0; k < SLOTS; ++k)
 				slots[k] = CMN_INVALID;
 			share[0] = 'S';

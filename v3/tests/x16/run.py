@@ -13,6 +13,8 @@ translated with tools/bas2cas first, they go in REM statements):
     ; #DevPause <seconds> wait before the next step
     ; #Then <file.cas>    after this program, run that one (a path relative
                           to tests/x16/), in the same machine
+    ; #Resume             run this program with -R, keeping the slots an
+                          earlier one left
     ; #Job <file.cas>     run that program as a further job alongside this
                           one (a path relative to tests/x16/)
     ; #JobList <file>     a list of .cas files (relative to the list), one
@@ -208,6 +210,8 @@ def run(test):
                 with open(os.path.join(work, "T%d.LST" % i), "w") as f:
                     f.write("\n".join(lines) + "\n")
                 names.append("-J T%d.LST" % i)
+            if any(re.search(r"(?:;|REM)\s*#Resume\b", line) for line in open(prog, encoding="utf-8")):
+                names.insert(0, "-R")
             loader += 'LOAD "CMN.PRG"\nRUN:REM %s\n' % " ".join(names)
             steps += directives(prog)
         shutil.copy("bin/CMN.PRG", os.path.join(work, "CMN.PRG"))

@@ -1,0 +1,16 @@
+; Run after tests/x16/shr_clear.cas in the same machine, without -R:
+; the slot it set starts clear
+
+RCD(T)
+	PSH(R9)
+	SET(R9, 0)
+	SYS(SHRGET, R0, R9)
+	POP(R9)
+	BRU(_1)
+	SYS(PUTS, VIA2, 'carried')
+	SYS(END, VIA2)
+	ESC
+_1	SYS(PUTS, VIA2, 'cleared')		; #DevExpect cleared
+	SYS(END, VIA2)
+	ESC
+END(T)

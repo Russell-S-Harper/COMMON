@@ -1,0 +1,20 @@
+; Without -R, a run starts with the shared slots clear, though golden
+; RAM still holds what the run before left (see parts/shr_cleared.cas).
+
+; #Then parts/shr_cleared.cas
+
+RCD(T)
+	SET(R0, 1234.5)
+	PSH(R9)
+	SET(R9, 0)
+	SYS(SHRPUT, R9, R0)
+	SYS(SHRGET, R1, R9)
+	POP(R9)
+	BRU(_1)
+	SYS(PUTS, VIA2, 'set')			; #DevExpect set
+	SYS(END, VIA2)
+	ESC
+_1	SYS(PUTS, VIA2, 'not set')
+	SYS(END, VIA2)
+	ESC
+END(T)

@@ -26,10 +26,10 @@ From `v3/`:
 
     tools/bas2cas [-o out.cas] prog.bas                                 # BASIC V2 to COMMON assembly
     tools/cas2cbc [-l] [-I dir]... [-L library.clb] [-o out.cbc] prog.cas   # to byte code
-    bin/cmn [-t] [-l log] [-d data] [-j list] job ...                   # run
+    bin/cmn [-t] [-r] [-l log] [-d data] [-j list] job ...              # run
     python3 tests/run.py tests/<name>.cas                               # run selected tests
 
-`cas2cbc -l` prints a listing and the job's size, as in `job: 1520 of 6656 bytes`, and `-L` names another library. `cmn -t` traces each instruction's registers to stderr (not on the X16).
+`cas2cbc -l` prints a listing and the job's size, as in `job: 1520 of 6656 bytes`, and `-L` names another library. `cmn -t` traces each instruction's registers to stderr (not on the X16). `cmn -r` (resume) keeps the [shared slots](#shared-slots) an earlier run left.
 
 The tools need Python 3 and nothing else. The cc65 targets use `CC65_HOME`, by default `~/Workspace/tools/cc65`, and `make testx16` uses `X16EMU`, by default `~/Workspace/tools/x16-emulator`, an emulator with VIA2 socket support (x16-emulator PR #376), and Python's PIL. Only the interpreter is built for the 6502. Programs are translated and compiled on the host, and the `.cbc` files copied over, since byte code is portable. Build with `-DCMN_NO_CLOCK` for a target without a clock: log timestamps are then `0000-00-00T00:00:00`.
 
@@ -172,7 +172,7 @@ A data or log file that can't be opened is a run-time error. On a target without
 
 ### Shared slots
 
-`SYS(SHRPUT, Ri, Rv)` writes `Rv` to slot `Ri`, and `SYS(SHRGET, Rr, Ri)` reads it, clearing O and U, or setting U and leaving `Rr` alone if the slot was never written. There are 255 slots, 0–254. On the X16 they are in golden RAM, `$0400`–`$07FF`, which keeps its contents from one run of `CMN.PRG` to the next: the area is checked on first use and cleared if it isn't valid, as at power on. Elsewhere they last for one run. Each `SYS` runs within one turn, so another job never sees half of a value. A job that writes several slots that must be read together yields first, so the writes fit in one fresh turn, as BASIC's `SHARE` does.
+`SYS(SHRPUT, Ri, Rv)` writes `Rv` to slot `Ri`, and `SYS(SHRGET, Rr, Ri)` reads it, clearing O and U, or setting U and leaving `Rr` alone if the slot was never written. There are 255 slots, 0–254. Every run starts with them clear. On the X16 they are in golden RAM, `$0400`–`$07FF`, which keeps its contents through a reset, so a run can carry on from an earlier one with `-R`, as in `RUN:REM -R PRIMES.CBC`: the slots are then kept if golden RAM holds them, and cleared otherwise, as after power on. A program that resumes should check what it reads, since another run may have used the slots in between. Elsewhere the slots last for one run, and `-r` changes nothing. Each `SYS` runs within one turn, so another job never sees half of a value. A job that writes several slots that must be read together yields first, so the writes fit in one fresh turn, as BASIC's `SHARE` does.
 
 ### Graphics
 
