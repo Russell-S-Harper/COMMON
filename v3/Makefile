@@ -70,7 +70,19 @@ testx16: $(BIN)/CMN.PRG
 portable:
 	! grep -nE '\b(long long|int64_t|uint64_t|double|float)\b' $(SRC)/*.c $(SRC)/*.h
 
+# The demos, each two BASIC jobs sharing through SHARE and FETCH, built into
+# bin/ as .CBC files (ready to copy to an X16) and run here: PRIMES and
+# WATCH, then SCALES and OVALS, whose sound and graphics only the X16 has
+DEMOS = primes watch scales ovals
+demo: $(BIN)/cmn
+	for d in $(DEMOS); do \
+		$(TOOLS)/bas2cas -o $(BIN)/$$d.cas demo/$$d.bas && \
+		$(TOOLS)/cas2cbc -o $(BIN)/`echo $$d | tr a-z A-Z`.CBC $(BIN)/$$d.cas || exit 1; \
+	done
+	$(BIN)/cmn $(BIN)/PRIMES.CBC $(BIN)/WATCH.CBC
+	$(BIN)/cmn $(BIN)/SCALES.CBC $(BIN)/OVALS.CBC
+
 clean:
 	rm -rf $(BIN) tests/*.cbc tests/parts/*.cbc
 
-.PHONY: all test portable cx16 test6502 testx16 clean
+.PHONY: all test portable cx16 test6502 testx16 demo clean

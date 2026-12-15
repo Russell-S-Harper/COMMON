@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Compile and run every tests/*.cas (or the files given) and check the
-result against directives in the source's comments.
+"""Compile and run every tests/*.cas and tests/*.bas (or the files given)
+and check the result against directives in the source's comments. A .bas
+file is translated with tools/bas2cas first; its directives go in REM
+statements.
 
     #Expect text         a line the program must print, in order
     #ExpectError text    the run must fail (status 2), text in its message
@@ -20,6 +22,10 @@ result against directives in the source's comments.
                          compiled first from its .cas
     #Library file.clb    the library for LIB (relative to tests/), in place
                          of lib/common.clb
+    #TranslateError text (.bas) translating must fail with text in its
+                         messages
+    #Warning text        (.bas) a warning bas2cas must give; with none,
+                         there must be no warnings
 
 With neither #ExpectError nor #ExpectAbort, the run must stop normally
 (ESC, status 0). The interpreter is $CMN, by default bin/cmn; it may be a
@@ -35,6 +41,7 @@ import sys
 TESTS = os.path.dirname(os.path.realpath(__file__))
 V3 = os.path.dirname(TESTS)
 CAS2CBC = os.path.join(V3, 'tools', 'cas2cbc')
+BAS2CAS = os.path.join(V3, 'tools', 'bas2cas')
 CMN = os.environ.get('CMN', os.path.join(V3, 'bin', 'cmn')).split()
 TIMESTAMP = re.compile(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2} ')
 
@@ -51,11 +58,26 @@ def directives(text, name, optional=False):
     return found
 
 
+def translate(source, output):
+    run = subprocess.run([sys.executable, BAS2CAS, '-o', output, source],
+                         capture_output=True, encoding='latin-1')
+    return run.returncode, run.stderr
+
+
 def compile_cas(source, output, library):
+    """Compile a .cas, or a .bas translated first to a .gen beside it."""
+    if source.endswith('.bas'):
+        gen = source[:-4] + '.gen'
+        status, messages = translate(source, gen)
+        if status:
+            return status, f'translation of {source} failed:\n{messages}'
+        source = gen
     command = [sys.executable, CAS2CBC, '-o', output]
     if library:
         command += ['-L', library]
     run = subprocess.run(command + [source], capture_output=True, encoding='latin-1')
+    if source.endswith('.gen'):
+        os.remove(source)
     return run.returncode, run.stderr
 
 
@@ -89,11 +111,35 @@ def check(src):
             cbcs = [os.path.join(TESTS, job[:-4] + '.cbc')]
             jobs += cbcs
         for job_cbc in cbcs:
-            status, messages = compile_cas(job_cbc[:-4] + '.cas', job_cbc, library)
+            job_src = job_cbc[:-4] + '.cas'
+            if not os.path.exists(job_src):
+                job_src = job_cbc[:-4] + '.bas'
+            status, messages = compile_cas(job_src, job_cbc, library)
             if status:
-                problems.append(f'compile of {job_cbc[:-4]}.cas failed:\n{messages}')
+                problems.append(f'compile of {job_src} failed:\n{messages}')
 
-    status, messages = compile_cas(src, cbc, library)
+    source = src
+    if src.endswith('.bas'):
+        source = src[:-4] + '.gen'
+        status, messages = translate(src, source)
+        translate_error = directives(text, 'TranslateError')
+        warnings = directives(text, 'Warning')
+        if translate_error:
+            if status == 0:
+                problems.append(f'translated, expected error: {translate_error[0]}')
+            elif translate_error[0] not in messages:
+                problems.append(f"expected translate error '{translate_error[0]}', got:\n{messages}")
+            return problems
+        if status:
+            return problems + [f'translate failed:\n{messages}']
+        found = messages.count('warning: ')
+        if found != len(warnings):
+            problems.append(f'expected {len(warnings)} warning(s), got:\n{messages}')
+        problems += [f'missing warning: {w}' for w in warnings if w not in messages]
+        if problems:
+            return problems
+
+    status, messages = compile_cas(source, cbc, library)
     if compile_error:
         if status == 0:
             problems.append(f'compiled, expected error: {compile_error[0]}')
@@ -145,7 +191,8 @@ def check(src):
 
 
 def main():
-    sources = sys.argv[1:] or sorted(os.path.join(TESTS, f) for f in os.listdir(TESTS) if f.endswith('.cas'))
+    sources = sys.argv[1:] or sorted(os.path.join(TESTS, f) for f in os.listdir(TESTS)
+                                     if f.endswith(('.cas', '.bas')))
     passed = failed = 0
     for src in sources:
         name = os.path.splitext(os.path.basename(src))[0]

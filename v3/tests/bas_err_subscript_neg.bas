@@ -1,0 +1,4 @@
+10 DIM A(3)
+20 A(0)=1:PRINT "OK"
+30 A(-.5)=1:REM #ExpectAbort ?BAD SUBSCRIPT ERROR
+40 REM #Expect OK

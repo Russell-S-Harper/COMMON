@@ -1,0 +1,32 @@
+10 FOR I=1 TO 3:PRINT "I";I;".":NEXT I
+20 PRINT "AFTER";I;"."
+30 FOR I=10 TO 1 STEP -4:PRINT "D";I;".":NEXT
+40 FOR I=5 TO 1:PRINT "ONCE";I;".":NEXT
+50 S=0.5:FOR I=0 TO 1 STEP S:PRINT "S";I;".":NEXT
+60 FOR I=1 TO 2:FOR J=1 TO 2:PRINT "P";I;J;".":NEXT J,I
+70 N=3:FOR I=1 TO N:T=T+I:NEXT:PRINT "T";T;"."
+80 S=-1:FOR I=3 TO 1 STEP S:PRINT "V";I;".":NEXT
+90 FOR I=1 TO 2
+100 PRINT "M";I;"."
+110 NEXT
+9000 REM #Expect I 1 .
+9010 REM #Expect I 2 .
+9020 REM #Expect I 3 .
+9030 REM #Expect AFTER 4 .
+9040 REM #Expect D 10 .
+9050 REM #Expect D 6 .
+9060 REM #Expect D 2 .
+9070 REM #Expect ONCE 5 .
+9080 REM #Expect S 0 .
+9090 REM #Expect S .5 .
+9100 REM #Expect S 1 .
+9110 REM #Expect P 1  1 .
+9120 REM #Expect P 1  2 .
+9130 REM #Expect P 2  1 .
+9140 REM #Expect P 2  2 .
+9150 REM #Expect T 6 .
+9160 REM #Expect V 3 .
+9170 REM #Expect V 2 .
+9180 REM #Expect V 1 .
+9190 REM #Expect M 1 .
+9200 REM #Expect M 2 .

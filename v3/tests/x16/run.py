@@ -5,7 +5,8 @@ program through the emulator's VIA2 socket (x16-emulator PR #376).
 
 usage: python3 tests/x16/run.py [test.cas ...]   (run from v3/ after make cx16)
 
-Each test's comments hold, in source order:
+Each test's comments hold, in source order (in a .bas test, which is
+translated with tools/bas2cas first, they go in REM statements):
     ; #DevExpect <line>   a message the X16 must send to VIA2, ended with
                           SYS(END, VIA2)
     ; #DevSend <line>     a line to send back, read from VIA2
@@ -152,7 +153,13 @@ def check_pixels(gif, wanted):
 
 
 def compile_part(part, cbc):
-    """Compile a .cas to cbc"""
+    """Compile a .cas, or a .bas through bas2cas first, to cbc"""
+    if part.endswith(".bas"):
+        cas = cbc[:-4] + ".cas"
+        r = subprocess.run(["tools/bas2cas", "-o", cas, part], capture_output=True, text=True)
+        if r.returncode:
+            return "translation failed: " + r.stderr.strip()
+        part = cas
     r = subprocess.run(["tools/cas2cbc", "-o", cbc, part], capture_output=True, text=True)
     if r.returncode:
         return "compile failed: " + r.stderr.strip()
@@ -278,7 +285,7 @@ def run(test):
 
 
 def main():
-    tests = sys.argv[1:] or sorted(glob.glob("tests/x16/*.cas"))
+    tests = sys.argv[1:] or sorted(glob.glob("tests/x16/*.cas") + glob.glob("tests/x16/*.bas"))
     failed = 0
     for t in tests:
         err = run(t)
