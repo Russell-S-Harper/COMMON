@@ -21,7 +21,9 @@
 ; again before a branch.
 
 ROUTINE(TRIG)
-; SIN, COS and TAN, in radians, for COMMON programs
+; SIN, COS and TAN, in radians, for COMMON programs: this is the work they
+; share, and the SIN, COS and TAN routines hold their entries, so a
+; program carries only the functions it uses
 ;
 ;	LIB(CLB_SIN)
 ;	SET(R0, 0.5)
@@ -41,73 +43,11 @@ ROUTINE(TRIG)
 ; places: BRS(CLB_KSIN) gives 479.426 for .5. Divide by 1000 once the extra
 ; places are no longer needed. KTAN is out of range past 2147.
 
-RCD(_SIN)
-BGN(CLB_SIN)
-	BRS(CLB_KSIN)
-	BRI(_SCALE)
-END(CLB_SIN)
-BGN(CLB_COS)
-	BRS(CLB_KCOS)
-	BRI(_SCALE)
-END(CLB_COS)
-BGN(CLB_KSIN)
-	PSH(R1)
-	PSH(R2)
-	PSH(R3)
-	PSH(R4)
-	PSH(R5)
-	PSH(R6)
-	BRS(_REDUCE)
-	ADD(R2, R2, R6)			; sin(-x) = sin(x + pi)
-	BRS(_SINE)
-	BRI(_DONE)
-END(CLB_KSIN)
-BGN(CLB_KCOS)
-	PSH(R1)
-	PSH(R2)
-	PSH(R3)
-	PSH(R4)
-	PSH(R5)
-	PSH(R6)
-	BRS(_REDUCE)
-	INR(R2)				; cos(x) = sin(x + pi/2)
-	BRS(_SINE)
-	BRI(_DONE)
-END(CLB_KCOS)
-BGN(CLB_TAN)
-	PSH(R1)
-	PSH(R2)
-	PSH(R3)
-	PSH(R4)
-	PSH(R5)
-	PSH(R6)
-	BRS(_TANGENT)
-	TST(R1)
-	BRZ(_INVALID)
-	DIV(R0, R4, R1)
-	BRI(_RETURN)
-END(CLB_TAN)
-BGN(CLB_KTAN)
-	PSH(R1)
-	PSH(R2)
-	PSH(R3)
-	PSH(R4)
-	PSH(R5)
-	PSH(R6)
-	BRS(_TANGENT)
-	TST(R1)
-	BRZ(_INVALID)
-	MUL(R4, R4, R5)
-	DIV(R0, R4, R1)
-	BRI(_RETURN)
-END(CLB_KTAN)
-
-_INVALID
-	SET(R0, 2147483.647)
-	MUL(R0, R0, R0)			; O, and the invalid value
-	BRI(_RETURN)
-_DONE	CPR(R0, R4)
-_RETURN
+RCD(_TRIG)
+; the entries save R1-R6, then end at CLB_TRIG_DONE with the result in R4,
+; or at CLB_TRIG_RETURN with it in R0
+CLB_TRIG_DONE	CPR(R0, R4)
+CLB_TRIG_RETURN
 	POP(R6)
 	POP(R5)
 	POP(R4)
@@ -116,10 +56,8 @@ _RETURN
 	POP(R1)
 	RTN
 
-; x in R0 becomes R3 + R2 * pi/2, in thousandths, with R3 from -pi/4 to
-; pi/4 and R2 a whole number. R6 is 2 if x was negative, else 0, and R5
-; is 1000.
-_REDUCE	SET(R5, 1000)
+CLB_TRIG_REDUCE
+	SET(R5, 1000)
 	SET(R6, 0)
 	TST(R0)
 	BRP(_1)
@@ -174,19 +112,8 @@ _5	CMR(R3, R4)			; the nearest quarter turn
 _6	RTN
 
 ; R4 <- sin x and R1 <- cos x, in thousandths, for tan x = R4 / R1
-_TANGENT
-	BRS(_REDUCE)
-	INR(R2)
-	BRS(_SINE)			; cos
-	PSH(R4)
-	DCR(R2)
-	ADD(R2, R2, R6)
-	BRS(_SINE)			; sin
-	POP(R1)
-	RTN
-
-; R4 <- sin(R3 + R2 * pi/2), in thousandths, with R3 from -pi/4 to pi/4
-_SINE	MUL(R1, R3, R3)
+CLB_TRIG_SINE
+	MUL(R1, R3, R3)
 	DIV(R1, R1, R5)			; r squared
 	SET(R0, 2)
 	MOD(R0, R2, R0)
@@ -230,13 +157,119 @@ _8	SET(R0, 4)			; negative in the third and fourth quarters
 _9	RTN
 
 ; R0 <- R0 / 1000, unless R0 is invalid (O)
-_SCALE	BRO(_S)
+END(_TRIG)
+
+ROUTINE(SIN)
+; CLB_SIN and CLB_KSIN: see TRIG
+
+	LIB(CLB_TRIG_SINE, CLB_SCALE)
+RCD(_SIN)
+BGN(CLB_SIN)
+	BRS(CLB_KSIN)
+	BRI(CLB_SCALE)
+END(CLB_SIN)
+BGN(CLB_KSIN)
+	PSH(R1)
+	PSH(R2)
+	PSH(R3)
+	PSH(R4)
+	PSH(R5)
+	PSH(R6)
+	BRS(CLB_TRIG_REDUCE)
+	ADD(R2, R2, R6)			; sin(-x) = sin(x + pi)
+	BRS(CLB_TRIG_SINE)
+	BRI(CLB_TRIG_DONE)
+END(CLB_KSIN)
+END(_SIN)
+
+ROUTINE(COS)
+; CLB_COS and CLB_KCOS: see TRIG
+
+	LIB(CLB_TRIG_SINE, CLB_SCALE)
+RCD(_COS)
+BGN(CLB_COS)
+	BRS(CLB_KCOS)
+	BRI(CLB_SCALE)
+END(CLB_COS)
+BGN(CLB_KCOS)
+	PSH(R1)
+	PSH(R2)
+	PSH(R3)
+	PSH(R4)
+	PSH(R5)
+	PSH(R6)
+	BRS(CLB_TRIG_REDUCE)
+	INR(R2)				; cos(x) = sin(x + pi/2)
+	BRS(CLB_TRIG_SINE)
+	BRI(CLB_TRIG_DONE)
+END(CLB_KCOS)
+END(_COS)
+
+ROUTINE(TAN)
+; CLB_TAN and CLB_KTAN: see TRIG
+
+	LIB(CLB_TRIG_SINE)
+RCD(_TAN)
+BGN(CLB_TAN)
+	PSH(R1)
+	PSH(R2)
+	PSH(R3)
+	PSH(R4)
+	PSH(R5)
+	PSH(R6)
+	BRS(_TANGENT)
+	TST(R1)
+	BRZ(_INVALID)
+	DIV(R0, R4, R1)
+	BRI(CLB_TRIG_RETURN)
+END(CLB_TAN)
+BGN(CLB_KTAN)
+	PSH(R1)
+	PSH(R2)
+	PSH(R3)
+	PSH(R4)
+	PSH(R5)
+	PSH(R6)
+	BRS(_TANGENT)
+	TST(R1)
+	BRZ(_INVALID)
+	MUL(R4, R4, R5)
+	DIV(R0, R4, R1)
+	BRI(CLB_TRIG_RETURN)
+END(CLB_KTAN)
+
+_INVALID
+	SET(R0, 2147483.647)
+	MUL(R0, R0, R0)			; O, and the invalid value
+	BRI(CLB_TRIG_RETURN)
+
+_TANGENT
+	BRS(CLB_TRIG_REDUCE)
+	INR(R2)
+	BRS(CLB_TRIG_SINE)			; cos
+	PSH(R4)
+	DCR(R2)
+	ADD(R2, R2, R6)
+	BRS(CLB_TRIG_SINE)			; sin
+	POP(R1)
+	RTN
+
+; R4 <- sin(R3 + R2 * pi/2), in thousandths, with R3 from -pi/4 to pi/4
+END(_TAN)
+
+ROUTINE(SCALE)
+; CLB_SCALE: R0 <- R0 / 1000, unless O is set, when R0 is the invalid value
+; and is left so; R1-R9 kept. The math functions' plain forms are their K
+; forms followed by this.
+
+RCD(_SCALE)
+CLB_SCALE	BRO(_1)
 	PSH(R1)
 	SET(R1, 1000)
 	DIV(R0, R0, R1)
 	POP(R1)
-_S	RTN
-END(_SIN)
+_1	RTN
+END(_SCALE)
 
 ROUTINE(ATN)
 ; ATN, the arctangent in radians, for COMMON programs
@@ -255,10 +288,11 @@ ROUTINE(ATN)
 ;
 ; KATN gives the result times 1000, keeping six decimal places.
 
+	LIB(CLB_SCALE)
 RCD(_ATN)
 BGN(CLB_ATN)
 	BRS(CLB_KATN)
-	BRI(_SCALE)
+	BRI(CLB_SCALE)
 END(CLB_ATN)
 BGN(CLB_KATN)
 	PSH(R1)
@@ -330,16 +364,11 @@ _5	CPR(R0, R4)
 END(CLB_KATN)
 
 ; R0 <- R0 / 1000, unless R0 is invalid (O)
-_SCALE	BRO(_S)
-	PSH(R1)
-	SET(R1, 1000)
-	DIV(R0, R0, R1)
-	POP(R1)
-_S	RTN
 END(_ATN)
 
 ROUTINE(EXP)
-; EXP, e to the power of x, for COMMON programs
+; EXP, e to the power of x, for COMMON programs: EXP and the work, with
+; KEXP and EXPK in routines of their own
 ;
 ;	LIB(CLB_EXP)
 ;	SET(R0, 1)
@@ -372,47 +401,15 @@ BGN(CLB_EXP)
 	SET(R6, 0)
 	SET(R1, 14.579)
 	CMR(R0, R1)
-	BRG(_INVALID)
+	BRG(CLB_EXP_INVALID)
 	SET(R1, -8)
 	CMR(R0, R1)
-	BRL(_ZERO)
-	BRI(_GO)
+	BRL(CLB_EXP_ZERO)
 END(CLB_EXP)
-BGN(CLB_EXPK)
-	PSH(R1)
-	PSH(R2)
-	PSH(R3)
-	PSH(R4)
-	PSH(R5)
-	PSH(R6)
-	SET(R6, 0)
-	SET(R1, 14579.8)
-	CMR(R0, R1)
-	BRG(_INVALID)
-	SET(R1, -8000)
-	CMR(R0, R1)
-	BRL(_ZERO)
+CLB_EXP_GO
 	SET(R5, 1000)
-	BRI(_GO1)
-END(CLB_EXPK)
-BGN(CLB_KEXP)
-	PSH(R1)
-	PSH(R2)
-	PSH(R3)
-	PSH(R4)
-	PSH(R5)
-	PSH(R6)
-	SET(R6, 1)
-	SET(R1, 7.672)
-	CMR(R0, R1)
-	BRG(_INVALID)
-	SET(R1, -15.2)
-	CMR(R0, R1)
-	BRL(_ZERO)
-END(CLB_KEXP)
-_GO	SET(R5, 1000)
 	MUL(R0, R0, R5)
-_GO1
+CLB_EXP_GO1
 	SET(R1, 693.147)		; ln 2 is .693147181
 	MOD(R3, R0, R1)			; x = r + k ln 2, r from 0 to ln 2
 	SUB(R2, R0, R3)
@@ -494,10 +491,11 @@ _9	DIV(R0, R4, R1)
 	BRP(_RETURN)
 	DIV(R0, R0, R5)
 	BRI(_RETURN)
-_ZERO	SET(R0, 0.001)
+CLB_EXP_ZERO
+	SET(R0, 0.001)
 	MUL(R0, R0, R0)			; U, and 0
 	BRI(_RETURN)
-_INVALID
+CLB_EXP_INVALID
 	SET(R0, 2147483.647)
 	MUL(R0, R0, R0)			; O, and the invalid value
 _RETURN
@@ -510,8 +508,56 @@ _RETURN
 	RTN
 END(_EXP)
 
-ROUTINE(LOG)
-; LOG, the natural logarithm, for COMMON programs
+ROUTINE(KEXP)
+; CLB_KEXP: see EXP
+
+	LIB(CLB_EXP)
+RCD(_KEXP)
+BGN(CLB_KEXP)
+	PSH(R1)
+	PSH(R2)
+	PSH(R3)
+	PSH(R4)
+	PSH(R5)
+	PSH(R6)
+	SET(R6, 1)
+	SET(R1, 7.672)
+	CMR(R0, R1)
+	BRG(CLB_EXP_INVALID)
+	SET(R1, -15.2)
+	CMR(R0, R1)
+	BRL(CLB_EXP_ZERO)
+	BRI(CLB_EXP_GO)
+END(CLB_KEXP)
+END(_KEXP)
+
+ROUTINE(EXPK)
+; CLB_EXPK: see EXP
+
+	LIB(CLB_EXP)
+RCD(_EXPK)
+BGN(CLB_EXPK)
+	PSH(R1)
+	PSH(R2)
+	PSH(R3)
+	PSH(R4)
+	PSH(R5)
+	PSH(R6)
+	SET(R6, 0)
+	SET(R1, 14579.8)
+	CMR(R0, R1)
+	BRG(CLB_EXP_INVALID)
+	SET(R1, -8000)
+	CMR(R0, R1)
+	BRL(CLB_EXP_ZERO)
+	SET(R5, 1000)
+	BRI(CLB_EXP_GO1)
+END(CLB_EXPK)
+END(_EXPK)
+
+ROUTINE(KLOG)
+; LOG, the natural logarithm, for COMMON programs: KLOG is here, and the
+; LOG routine holds CLB_LOG
 ;
 ;	LIB(CLB_LOG)
 ;	SET(R0, 10)
@@ -528,11 +574,7 @@ ROUTINE(LOG)
 ;
 ; KLOG gives the result times 1000, keeping six decimal places.
 
-RCD(_LOG)
-BGN(CLB_LOG)
-	BRS(CLB_KLOG)
-	BRI(_SCALE)
-END(CLB_LOG)
+RCD(_KLOG)
 BGN(CLB_KLOG)
 	PSH(R1)
 	PSH(R2)
@@ -613,12 +655,17 @@ _RETURN
 END(CLB_KLOG)
 
 ; R0 <- R0 / 1000, unless R0 is invalid (O)
-_SCALE	BRO(_S)
-	PSH(R1)
-	SET(R1, 1000)
-	DIV(R0, R0, R1)
-	POP(R1)
-_S	RTN
+END(_KLOG)
+
+ROUTINE(LOG)
+; CLB_LOG: see KLOG
+
+	LIB(CLB_KLOG, CLB_SCALE)
+RCD(_LOG)
+BGN(CLB_LOG)
+	BRS(CLB_KLOG)
+	BRI(CLB_SCALE)
+END(CLB_LOG)
 END(_LOG)
 
 ROUTINE(POW)
@@ -760,7 +807,9 @@ END(_POW)
 
 ROUTINE(PSG)
 ; the Commander X16 BASIC's PSG sound statements, for COMMON
-; programs, played through SYS(PLAY) (bas2cas translates them to these)
+; programs, played through SYS(PLAY) (bas2cas translates them to these):
+; PSGFREQ and the work they share are here, and PSGNOTE, PSGVOL, PSGWAV,
+; PSGPAN and PSGINIT are routines of their own
 ;
 ;	LIB(CLB_PSGNOTE)
 ;	SET(R0, 0)
@@ -791,7 +840,7 @@ ROUTINE(PSG)
 ; SYS(PAN) applies from the next PLAY, so PSGPAN plays the voice again
 ; too. PSGNOTE's frequency is octave 4's, from PSG_N, doubled or halved.
 
-	LIB(CLB_FLOOR)
+	LIB(CLB_FLOOR, CLB_ILLQUAN)
 RCD(_PSG)
 BGN(CLB_PSGFREQ)
 	BRS(CLB_PSGVOICE)
@@ -809,50 +858,57 @@ _1	SET(R4, 0)
 	SYS(PLAY, R0, R1, R3, R4)
 	RTN
 END(CLB_PSGFREQ)
-BGN(CLB_PSGVOL)
-	BRS(CLB_PSGVOICE)
-	SET(R2, 63)
-	BRS(_RANGE)
-	SET(R2, CLB_PSG_V)
-	ADD(R2, R2, R0)
-	SVI(R2, R1)
-	SET(R2, CLB_PSG_F)
-	ADD(R2, R2, R0)
-	LDI(R2, R2)
-	SET(R3, 0)
-	SYS(PLAY, R0, R2, R1, R3)
+; the voice in R0, checked and made whole; then R1 checked from 0 to R2
+CLB_PSGVOICE	BRS(CLB_FLOOR)
+	TST(R0)
+	BRN(CLB_ILLQUAN)
+	SET(R2, 15)
+	CMR(R0, R2)
+	BRG(CLB_ILLQUAN)
 	RTN
-END(CLB_PSGVOL)
-BGN(CLB_PSGWAV)
-	BRS(CLB_PSGVOICE)
-	SET(R2, 255)
-	BRS(_RANGE)
-	SET(R2, 64)			; the waveform, R1, and the width, R3
-	MOD(R3, R1, R2)
-	SUB(R1, R1, R3)
-	DIV(R1, R1, R2)
+; R1: a whole number from 0 to R2
+CLB_PSGRANGE
+	PSH(R0)
+	CPR(R0, R1)
+	BRS(CLB_FLOOR)
+	CPR(R1, R0)
+	POP(R0)
 	TST(R1)
-	BRZ(_1)
-	SET(R3, 63)			; all but a pulse with width 63, as the X16
-_1	SYS(TONE, R0, R1, R3)
+	BRN(CLB_ILLQUAN)
+	CMR(R1, R2)
+	BRG(CLB_ILLQUAN)
 	RTN
-END(CLB_PSGWAV)
-BGN(CLB_PSGPAN)
-	BRS(CLB_PSGVOICE)
-	SET(R2, 3)
-	BRS(_RANGE)
-	TST(R1)
-	BRZ(_ILLQUAN)
-	SYS(PAN, R0, R1)
-	SET(R2, CLB_PSG_F)			; played again, for the PAN to apply
-	ADD(R2, R2, R0)
-	LDI(R1, R2)
-	BRI(CLB_PSGFREQ)
-END(CLB_PSGPAN)
+END(_PSG)
+
+RDT(_PSGCELLS)
+	DEF(CLB_PSG_V, 63)			; each voice's volume
+	DEF(CLB_PSG_V_1, 63)
+	DEF(CLB_PSG_V_2, 63)
+	DEF(CLB_PSG_V_3, 63)
+	DEF(CLB_PSG_V_4, 63)
+	DEF(CLB_PSG_V_5, 63)
+	DEF(CLB_PSG_V_6, 63)
+	DEF(CLB_PSG_V_7, 63)
+	DEF(CLB_PSG_V_8, 63)
+	DEF(CLB_PSG_V_9, 63)
+	DEF(CLB_PSG_V_10, 63)
+	DEF(CLB_PSG_V_11, 63)
+	DEF(CLB_PSG_V_12, 63)
+	DEF(CLB_PSG_V_13, 63)
+	DEF(CLB_PSG_V_14, 63)
+	DEF(CLB_PSG_V_15, 63)
+CLB_PSG_F	RES(16)				; and frequency
+END(_PSGCELLS)
+
+ROUTINE(PSGNOTE)
+; CLB_PSGNOTE: see PSG
+
+	LIB(CLB_PSGFREQ)
+RCD(_PSGNOTE)
 BGN(CLB_PSGNOTE)
 	BRS(CLB_PSGVOICE)
 	SET(R2, 127)
-	BRS(_RANGE)
+	BRS(CLB_PSGRANGE)
 	SET(R2, 16)			; the octave, R1, and the note, R3
 	MOD(R3, R1, R2)
 	SUB(R1, R1, R3)
@@ -880,6 +936,89 @@ _3	CPR(R1, R3)
 	BRI(CLB_PSGFREQ)
 _4	RTN
 END(CLB_PSGNOTE)
+END(_PSGNOTE)
+
+RDT(_PSGNOTECELLS)
+	DEF(CLB_PSG_N, 261.626)		; octave 4, from C
+	DEF(CLB_PSG_N_1, 277.183)
+	DEF(CLB_PSG_N_2, 293.665)
+	DEF(CLB_PSG_N_3, 311.127)
+	DEF(CLB_PSG_N_4, 329.628)
+	DEF(CLB_PSG_N_5, 349.228)
+	DEF(CLB_PSG_N_6, 369.994)
+	DEF(CLB_PSG_N_7, 391.995)
+	DEF(CLB_PSG_N_8, 415.305)
+	DEF(CLB_PSG_N_9, 440)
+	DEF(CLB_PSG_N_10, 466.164)
+	DEF(CLB_PSG_N_11, 493.883)
+END(_PSGNOTECELLS)
+
+ROUTINE(PSGVOL)
+; CLB_PSGVOL: see PSG
+
+	LIB(CLB_PSGFREQ)
+RCD(_PSGVOL)
+BGN(CLB_PSGVOL)
+	BRS(CLB_PSGVOICE)
+	SET(R2, 63)
+	BRS(CLB_PSGRANGE)
+	SET(R2, CLB_PSG_V)
+	ADD(R2, R2, R0)
+	SVI(R2, R1)
+	SET(R2, CLB_PSG_F)
+	ADD(R2, R2, R0)
+	LDI(R2, R2)
+	SET(R3, 0)
+	SYS(PLAY, R0, R2, R1, R3)
+	RTN
+END(CLB_PSGVOL)
+END(_PSGVOL)
+
+ROUTINE(PSGWAV)
+; CLB_PSGWAV: see PSG
+
+	LIB(CLB_PSGVOICE)
+RCD(_PSGWAV)
+BGN(CLB_PSGWAV)
+	BRS(CLB_PSGVOICE)
+	SET(R2, 255)
+	BRS(CLB_PSGRANGE)
+	SET(R2, 64)			; the waveform, R1, and the width, R3
+	MOD(R3, R1, R2)
+	SUB(R1, R1, R3)
+	DIV(R1, R1, R2)
+	TST(R1)
+	BRZ(_1)
+	SET(R3, 63)			; all but a pulse with width 63, as the X16
+_1	SYS(TONE, R0, R1, R3)
+	RTN
+END(CLB_PSGWAV)
+END(_PSGWAV)
+
+ROUTINE(PSGPAN)
+; CLB_PSGPAN: see PSG
+
+	LIB(CLB_PSGFREQ)
+RCD(_PSGPAN)
+BGN(CLB_PSGPAN)
+	BRS(CLB_PSGVOICE)
+	SET(R2, 3)
+	BRS(CLB_PSGRANGE)
+	TST(R1)
+	BRZ(CLB_ILLQUAN)
+	SYS(PAN, R0, R1)
+	SET(R2, CLB_PSG_F)			; played again, for the PAN to apply
+	ADD(R2, R2, R0)
+	LDI(R1, R2)
+	BRI(CLB_PSGFREQ)
+END(CLB_PSGPAN)
+END(_PSGPAN)
+
+ROUTINE(PSGINIT)
+; CLB_PSGINIT: see PSG
+
+	LIB(CLB_PSGFREQ)
+RCD(_PSGINIT)
 BGN(CLB_PSGINIT)
 	SET(R0, 15)
 	SET(R1, 0)
@@ -900,60 +1039,16 @@ _1	SYS(TONE, R0, R1, R2)
 	BRZ(_1)
 	RTN
 END(CLB_PSGINIT)
-; PSGVOICE checks the voice, R0: a whole number from 0 to 15 (it uses R2)
-CLB_PSGVOICE	BRS(CLB_FLOOR)
-	TST(R0)
-	BRN(_ILLQUAN)
-	SET(R2, 15)
-	CMR(R0, R2)
-	BRG(_ILLQUAN)
-	RTN
-; R1: a whole number from 0 to R2
-_RANGE	PSH(R0)
-	CPR(R0, R1)
-	BRS(CLB_FLOOR)
-	CPR(R1, R0)
-	POP(R0)
-	TST(R1)
-	BRN(_ILLQUAN)
-	CMR(R1, R2)
-	BRG(_ILLQUAN)
-	RTN
-_ILLQUAN	SYS(PUTS, ERR, '?ILLEGAL QUANTITY ERROR')
-	SYS(ABORT)
-END(_PSG)
+END(_PSGINIT)
 
-RDT(_PSGCELLS)
-	DEF(CLB_PSG_N, 261.626)		; octave 4, from C
-	DEF(CLB_PSG_N_1, 277.183)
-	DEF(CLB_PSG_N_2, 293.665)
-	DEF(CLB_PSG_N_3, 311.127)
-	DEF(CLB_PSG_N_4, 329.628)
-	DEF(CLB_PSG_N_5, 349.228)
-	DEF(CLB_PSG_N_6, 369.994)
-	DEF(CLB_PSG_N_7, 391.995)
-	DEF(CLB_PSG_N_8, 415.305)
-	DEF(CLB_PSG_N_9, 440)
-	DEF(CLB_PSG_N_10, 466.164)
-	DEF(CLB_PSG_N_11, 493.883)
-	DEF(CLB_PSG_V, 63)			; each voice's volume
-	DEF(CLB_PSG_V_1, 63)
-	DEF(CLB_PSG_V_2, 63)
-	DEF(CLB_PSG_V_3, 63)
-	DEF(CLB_PSG_V_4, 63)
-	DEF(CLB_PSG_V_5, 63)
-	DEF(CLB_PSG_V_6, 63)
-	DEF(CLB_PSG_V_7, 63)
-	DEF(CLB_PSG_V_8, 63)
-	DEF(CLB_PSG_V_9, 63)
-	DEF(CLB_PSG_V_10, 63)
-	DEF(CLB_PSG_V_11, 63)
-	DEF(CLB_PSG_V_12, 63)
-	DEF(CLB_PSG_V_13, 63)
-	DEF(CLB_PSG_V_14, 63)
-	DEF(CLB_PSG_V_15, 63)
-CLB_PSG_F	RES(16)				; and frequency
-END(_PSGCELLS)
+ROUTINE(ILLQUAN)
+; CLB_ILLQUAN stops the job with ?ILLEGAL QUANTITY ERROR, as BASIC does
+; for a value out of range: branch to it
+
+RCD(_ILLQUAN)
+CLB_ILLQUAN	SYS(PUTS, ERR, '?ILLEGAL QUANTITY ERROR')
+	SYS(ABORT)
+END(_ILLQUAN)
 
 ROUTINE(PLAY)
 ; the Commander X16 BASIC's PSGPLAY and PSGCHORD, for COMMON
@@ -1419,15 +1514,15 @@ ROUTINE(SLEEP)
 ; clock is simulated, a tick later at each reading, so SLEEP takes R0 + 1
 ; readings and no time.
 
-	LIB(CLB_FLOOR)
+	LIB(CLB_FLOOR, CLB_ILLQUAN)
 RCD(_SLEEP)
 BGN(CLB_SLEEP)
 	BRS(CLB_FLOOR)
 	TST(R0)
-	BRN(_ILLQUAN)
+	BRN(CLB_ILLQUAN)
 	SET(R1, 65535)
 	CMR(R0, R1)
-	BRG(_ILLQUAN)
+	BRG(CLB_ILLQUAN)
 	SYS(TICKS, R1)		; R1 the last reading, R2 the ticks
 	SET(R2, 0)
 _1	SYS(YIELD)
@@ -1444,8 +1539,6 @@ _2	ADD(R2, R2, R4)
 	BRL(_1)
 	BRE(_1)
 	RTN
-_ILLQUAN	SYS(PUTS, ERR, '?ILLEGAL QUANTITY ERROR')
-	SYS(ABORT)
 END(CLB_SLEEP)
 END(_SLEEP)
 

@@ -214,7 +214,7 @@ Routines take their arguments in registers, and are called with `BRS` after a `L
     SET(R1, CON)
     BRS(CLB_PUTD)               ; 0.479
 
-The sizes are what a routine adds to a job, with the routines it uses.
+The sizes are what a routine adds to a job, with the routines it uses. Routines are split finely, so that a job carries only what it uses: `CLB_SIN` alone doesn't bring `CLB_TAN`, and the shared parts are routines of their own, taken once however many routines ask for them.
 
 | Entries | Does | Bytes |
 |---|---|---|
@@ -227,17 +227,17 @@ The sizes are what a routine adds to a job, with the routines it uses.
 | `CLB_INT`, `CLB_FLOOR`, `CLB_CEIL`, `CLB_ROUND` and their `P` forms, `CLB_FRAC` | rounding `R0` toward zero, down, up, or to nearest with halves to even; the `P` forms to `R1` places | 204 |
 | `CLB_COPY`, `CLB_FILL`, `CLB_SUM` | copy `R2` cells from index `R1` to index `R0`; set `R2` cells from index `R0` to `R1`; `R0` ← the sum of `R2` cells from index `R1` | 136, 108, 48 |
 | `CLB_FLAGS`, `CLB_SETFLAGS` | save O and U in `R3`, and set them again from it | 60 |
-| `CLB_SIN`, `CLB_COS`, `CLB_TAN` | in radians, within .001; `TAN` too while it is below 10 in size | 388 |
+| `CLB_SIN`, `CLB_COS`, `CLB_TAN` | in radians, within .001; `TAN` too while it is below 10 in size | 300, 300, 328; 388 for all three |
 | `CLB_ATN` | in radians, within .001 | 180 |
-| `CLB_EXP` | within .001 up to about 7, then to seven significant digits; above 14.579 O and the invalid value | 336 |
+| `CLB_EXP` | within .001 up to about 7, then to seven significant digits; above 14.579 O and the invalid value | 264 |
 | `CLB_LOG` | natural, within .001; for zero or less, O and the invalid value | 212 |
-| `CLB_POW` | `R0` to the power `R1`: a whole number to a whole power exactly, otherwise within .001 below 100 and about 1 part in 100000 above | 812 |
-| `CLB_PSGINIT`, `CLB_PSGFREQ`, `CLB_PSGNOTE`, `CLB_PSGVOL`, `CLB_PSGWAV`, `CLB_PSGPAN` | X16 BASIC's PSG statements: voice in `R0`, value in `R1` | 844 |
-| `CLB_PLAY`, `CLB_CHORD`, `CLB_PLAYINIT` | X16 BASIC's `PSGPLAY` and `PSGCHORD`, from data cells `bas2cas` writes | 1532 |
+| `CLB_POW` | `R0` to the power `R1`: a whole number to a whole power exactly, otherwise within .001 below 100 and about 1 part in 100000 above | 756 |
+| `CLB_PSGINIT`, `CLB_PSGFREQ`, `CLB_PSGNOTE`, `CLB_PSGVOL`, `CLB_PSGWAV`, `CLB_PSGPAN` | X16 BASIC's PSG statements: voice in `R0`, value in `R1` | 504 for `PSGFREQ`, 536–680 for one of the others, 844 for all six |
+| `CLB_PLAY`, `CLB_CHORD`, `CLB_PLAYINIT` | X16 BASIC's `PSGPLAY` and `PSGCHORD`, from data cells `bas2cas` writes | 1472 |
 | `CLB_OVAL`, `CLB_RING` | X16 BASIC's `OVAL` and `RING`: corners `R0`, `R1` and `R2`, `R3`, colour `R4` | 488 |
 | `CLB_SLEEP` | X16 BASIC's `SLEEP`: `R0` + 1 sixtieths, yielding meanwhile | 292 |
 
-Output routines take the number in `R0` and the stream in `R1`, and keep `R0`–`R9`. The math functions take their argument in `R0`, return their result there and keep `R1`–`R9`. Each also has a K form (`CLB_KSIN`, `CLB_KEXP`, …) that gives the result times 1000, keeping six decimal places. The X16 BASIC routines stop the job with `?ILLEGAL QUANTITY ERROR` for a value out of range, as X16 BASIC does.
+Output routines take the number in `R0` and the stream in `R1`, and keep `R0`–`R9`. The math functions take their argument in `R0`, return their result there and keep `R1`–`R9`. Each also has a K form (`CLB_KSIN`, `CLB_KEXP`, …) that gives the result times 1000, keeping six decimal places. The X16 BASIC routines stop the job with `?ILLEGAL QUANTITY ERROR` for a value out of range, as X16 BASIC does, through `CLB_ILLQUAN`, which `bas2cas` uses too.
 
 ## BASIC
 

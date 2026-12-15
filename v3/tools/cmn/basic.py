@@ -227,7 +227,7 @@ class Translator:
         self.limit_cells, self.step_cells = set(), set()
         self.labels = 0
         self.libs = []              # library entries asked for, in order
-        self.used = set()           # internal routines: READ, BADSUB, SHRBAD, ILLQUAN, POWER
+        self.used = set()           # internal routines: READ, BADSUB, SHRBAD, ILLQUAN (CLB_ILLQUAN's LIB), POWER
         self.has_player = False
         self.play = []              # PSGPLAY strings: (label, cells)
         self.tags = {}              # SHARE and FETCH: tag: (count, slots)
@@ -648,8 +648,8 @@ class Translator:
         self.check_register(free)
         self.used.add('ILLQUAN')
         self.floor(r)
-        self.emit(f'\tSET(R{free}, -32768)\n\tCMR(R{r}, R{free})\n\tBRL(_ILLQUAN)\n')
-        self.emit(f'\tSET(R{free}, 32767)\n\tCMR(R{r}, R{free})\n\tBRG(_ILLQUAN)\n')
+        self.emit(f'\tSET(R{free}, -32768)\n\tCMR(R{r}, R{free})\n\tBRL(CLB_ILLQUAN)\n')
+        self.emit(f'\tSET(R{free}, 32767)\n\tCMR(R{r}, R{free})\n\tBRG(CLB_ILLQUAN)\n')
 
     def element(self, n, d):
         """The cell index of an array element in register d."""
@@ -732,7 +732,7 @@ class Translator:
             self.call(FUNCTIONS[op], d)
             if op == K['LOG']:
                 # zero or negative, as in BASIC V2
-                self.emit('\tBRO(_ILLQUAN)\n')
+                self.emit('\tBRO(CLB_ILLQUAN)\n')
                 self.used.add('ILLQUAN')
         elif op == K['ABS']:
             self.check_register(d + 1)
@@ -1102,7 +1102,7 @@ class Translator:
                 self.expect(ord(')'))
                 self.used.add('ILLQUAN')
                 self.floor(0)
-                self.emit('\tTST(R0)\n\tBRN(_ILLQUAN)\n\tSET(R1, 255)\n\tCMR(R0, R1)\n\tBRG(_ILLQUAN)\n')
+                self.emit('\tTST(R0)\n\tBRN(CLB_ILLQUAN)\n\tSET(R1, 255)\n\tCMR(R0, R1)\n\tBRG(CLB_ILLQUAN)\n')
                 self.lib('CLB_TAB')
                 self.emit('\tBRS(CLB_TAB)\n')
                 newline = False
@@ -1586,10 +1586,10 @@ class Translator:
         if 'POWER' in self.used:
             # a negative number to a fractional power, as in BASIC V2
             self.emit('_POWER\n\tTST(R0)\n\tBRP(_POWER1)\n\tBRZ(_POWER1)\n\tPSH(R2)\n\tSET(R2, 1)\n'
-                      '\tMOD(R2, R1, R2)\n\tTST(R2)\n\tPOP(R2)\n\tBRZ(_POWER1)\n\tBRI(_ILLQUAN)\n'
+                      '\tMOD(R2, R1, R2)\n\tTST(R2)\n\tPOP(R2)\n\tBRZ(_POWER1)\n\tBRI(CLB_ILLQUAN)\n'
                       '_POWER1\n\tBRI(CLB_POW)\n')
         if 'ILLQUAN' in self.used:
-            self.abort('_ILLQUAN', '?ILLEGAL QUANTITY ERROR')
+            self.lib('CLB_ILLQUAN')
         if 'READ' in self.used:
             self.emit(f'_READ\n\tLDD(R0, DATAPTR)\n\tSET(R1, D_0 + {len(self.data)})\n\tCMR(R0, R1)\n'
                       '\tBRL(_READ1)\n')
