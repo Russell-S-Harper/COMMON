@@ -1,0 +1,17 @@
+; -r, resume, is taken as an option: both jobs run. On the host the slots
+; last one run, so they start clear even so.
+
+; #Job parts/hello.cas
+; #Resume
+
+RCD(T)
+	PSH(R9)
+	SET(R9, 0)
+	SYS(SHRGET, R0, R9)
+	POP(R9)
+	BRU(_1)
+	SYS(PUTS, CON, 'slot 0 set\n')
+	ESC
+_1	SYS(PUTS, CON, 'slot 0 clear\n')	; #Expect slot 0 clear
+	ESC					; #Expect B hello
+END(T)

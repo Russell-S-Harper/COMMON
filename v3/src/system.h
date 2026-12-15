@@ -6,6 +6,10 @@
 /* Set the log and data files, either may be 0 to keep the default
    (common.log and common.dat); they are opened on first use */
 void cmn_files(const char *log, const char *data);
+
+/* Nonzero (-r) to keep the shared slots that an earlier run left in
+   golden RAM on the X16; otherwise they start cleared */
+extern uint8_t cmn_resume;
 void cmn_close_files(void);
 
 /* End the notes whose time is up, or with end, silence every voice if

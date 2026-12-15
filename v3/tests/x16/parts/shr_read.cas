@@ -1,4 +1,7 @@
-; Run after tests/x16/shr.cmn in the same machine
+; Run after tests/x16/shr.cas in the same machine, with -R: the slots
+; it left are kept
+
+; #Resume
 
 RCD(T)
 	LIB(CLB_PUTDF, CLB_PUTD)

@@ -57,7 +57,7 @@ or, for the other demo:
     LOAD "CMN.PRG"
     RUN:REM SCALES.CBC OVALS.CBC
 
-List `PRIMES.CBC` and `SCALES.CBC` first: they reset the shared values, which stay in golden RAM from one run to the next. Load `CMN.PRG` again before each run. The graphics stay on the screen when the demo ends: type `SCREEN 0` to go back to text.
+The jobs may be listed in any order, since every run starts with the shared values clear. Load `CMN.PRG` again before each run. The graphics stay on the screen when the demo ends: type `SCREEN 0` to go back to text.
 
 ## Building it
 

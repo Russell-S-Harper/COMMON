@@ -22,6 +22,7 @@ statements.
                          compiled first from its .cas
     #Library file.clb    the library for LIB (relative to tests/), in place
                          of lib/common.clb
+    #Resume              the interpreter is run with -r
     #TranslateError text (.bas) translating must fail with text in its
                          messages
     #Warning text        (.bas) a warning bas2cas must give; with none,
@@ -99,6 +100,7 @@ def check(src):
 
     # further jobs, compiled first
     jobs = []
+    resume = ['-r'] if directives(text, 'Resume', optional=True) else []
     for job in directives(text, 'Job'):
         if job.startswith('@'):
             listing = os.path.join(TESTS, job[1:])
@@ -159,7 +161,7 @@ def check(src):
         with open(dat, 'w', encoding='latin-1') as f:
             f.write(''.join(line + '\n' for line in data))
     stdin = ''.join(line + '\n' for line in inputs)
-    run = subprocess.run(CMN + ['-l', log, '-d', dat, cbc] + jobs, input=stdin, cwd=V3,
+    run = subprocess.run(CMN + resume + ['-l', log, '-d', dat, cbc] + jobs, input=stdin, cwd=V3,
                          capture_output=True, encoding='latin-1')
     actual = run.stdout.rstrip('\n')
     if os.path.exists(log):

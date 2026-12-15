@@ -1,7 +1,7 @@
 /*
 	cmn: load COMMON byte code files and run each as a job.
 
-	usage: cmn [-t] [-l log] [-d data] [-j list] job ...
+	usage: cmn [-t] [-r] [-l log] [-d data] [-j list] job ...
 
 	Each job is a byte code file, or -j list, a file naming jobs one per
 	line (at most 39 characters each), where blank lines and lines
@@ -12,6 +12,9 @@
 	-t	trace: after each instruction, print the program counter, flags,
 		stack depths, and registers to stderr, after the job's name if
 		there is more than one job; not on the Commander X16
+	-r	resume: keep the shared slots an earlier run left (on the X16,
+		in golden RAM, kept through a reset), so a program can carry
+		on where it left off; without it they start cleared
 	-l	log file for the LOG stream, default common.log
 	-d	data file for the DAT stream, default common.dat
 
@@ -240,11 +243,13 @@ int main(int argc, char **argv)
 			log = argv[++i];
 		else if (option(argv[i], 'd') && i + 2 < argc)
 			data = argv[++i];
+		else if (option(argv[i], 'r'))
+			cmn_resume = 1;
 		else
 			break;
 	}
 	if (i >= argc || (argv[i][0] == '-' && !(option(argv[i], 'j') && i + 1 < argc))) {
-		say("usage: cmn [-t] [-l log] [-d data] [-j list] job ...", CMN_EOL, 0);
+		say("usage: cmn [-t] [-r] [-l log] [-d data] [-j list] job ...", CMN_EOL, 0);
 		return 1;
 	}
 	cmn_files(log, data);
