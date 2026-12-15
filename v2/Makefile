@@ -80,13 +80,16 @@ portable:
 clean:
 	rm -rf $(BIN) tests/*.cbc $(SRC)/*.o
 
-# The demo: two BASIC jobs sharing through SHR, built into bin/ as
-# PRIMES.CBC and WATCH.CBC (ready to copy to an X16) and run here
+# The demos, each two BASIC jobs sharing through SHR, built into bin/ as
+# .CBC files (ready to copy to an X16) and run here: PRIMES and WATCH,
+# then SCALES and OVALS, whose sound and graphics only the X16 has
+DEMOS = primes watch scales ovals
 demo: $(BIN)/cmbasic $(BIN)/cmnc $(BIN)/cmn
-	$(BIN)/cmbasic -o $(BIN)/primes.cmn demo/primes.bas
-	$(BIN)/cmbasic -o $(BIN)/watch.cmn demo/watch.bas
-	$(BIN)/cmnc -o $(BIN)/PRIMES.CBC $(BIN)/primes.cmn
-	$(BIN)/cmnc -o $(BIN)/WATCH.CBC $(BIN)/watch.cmn
+	for d in $(DEMOS); do \
+		$(BIN)/cmbasic -o $(BIN)/$$d.cmn demo/$$d.bas && \
+		$(BIN)/cmnc -o $(BIN)/`echo $$d | tr a-z A-Z`.CBC $(BIN)/$$d.cmn || exit 1; \
+	done
 	$(BIN)/cmn $(BIN)/PRIMES.CBC $(BIN)/WATCH.CBC
+	$(BIN)/cmn $(BIN)/SCALES.CBC $(BIN)/OVALS.CBC
 
 .PHONY: all test portable cx16 test6502 testx16 demo clean

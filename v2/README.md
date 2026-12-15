@@ -445,7 +445,7 @@ Two extensions, not in BASIC V2, reach [Sharing](#sharing) between jobs:
 | `SHARE "TAG"[,value,...]` | `S1 SHR`: leaves up to 10 values under the tag |
 | `FETCH "TAG"[,var,...]` | `S0 SHR`: reads them back. `ST` is 0 if they were read and 64 if the tag isn't there yet (V2's end-of-file status), and the variables are then unchanged. Fetching a different number of values than were shared stops the job with `?FETCH MISMATCH ERROR`. `ST` can be read, not assigned. |
 
-`demo/` holds two BASIC jobs that share values this way, with a README for trying them on an X16. `make demo` builds and runs them.
+`demo/` holds two demos of two BASIC jobs each, sharing values this way: primes found and reported, and scales played while ovals are drawn. Its README says how to try them on an X16. `make demo` builds and runs them.
 
 Not translated, by design: string variables and string functions (strings are read-only), and `PEEK`, `POKE`, `SYS`, `USR` and `WAIT`, which reach memory outside the data cells. Anything else that isn't listed is an error too, so a translation is never partial.
 
