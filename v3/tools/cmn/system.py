@@ -38,6 +38,8 @@ OPERATIONS = [
     ('END', 'n', "end stream n's record: a log entry or a VIA2 message is written whole; the "
                  "console's line is shown"),
     ('COLUMN', 'r', "Rr <- the console's column"),
+    ('DIGITS', 'rr', "push the decimal digits of int(abs(Rv) * 1000) onto the register stack as "
+     "character codes, the lowest first, at least one; Rr <- how many"),
     ('SQRT', 'rr', 'Rr <- sqrt(Ra), rounded to nearest; O and the invalid value if Ra < 0, else O and '
                    'U cleared'),
     ('RND', 'rr', "Rr <- a pseudo-random number from 0 to .999, as BASIC's RND(Ra)"),

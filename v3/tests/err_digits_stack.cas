@@ -1,0 +1,12 @@
+; DIGITS stops the job if the register stack fills: 250 numbers, then the
+; seven digits of 1234.567 need 257 places of 256
+RCD(T)
+	SET(R1, 250)
+_1	PSH(R1)
+	DCR(R1)
+	TST(R1)
+	BRP(_1)
+	SET(R2, 1234.567)
+	SYS(DIGITS, R3, R2)		; #ExpectError register stack overflow
+	ESC
+END(T)

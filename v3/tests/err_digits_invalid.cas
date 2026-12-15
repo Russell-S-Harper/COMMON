@@ -1,0 +1,7 @@
+; DIGITS of the invalid value, from an overflow, stops the job
+RCD(T)
+	SET(R2, 2000000)
+	ADD(R2, R2, R2)
+	SYS(DIGITS, R3, R2)		; #ExpectError invalid operand (after overflow)
+	ESC
+END(T)

@@ -513,9 +513,9 @@ int cmn_system(CMN_VM *vm, uint8_t op)
 	uint16_t v[5], t;
 	uint32_t f, d;
 	int st;
-	uint8_t i;
+	uint8_t i, n, c, b[4];
 #ifdef __CX16__
-	uint8_t j, last, c;
+	uint8_t j, last;
 #endif
 
 	switch (op) {
@@ -559,6 +559,37 @@ int cmn_system(CMN_VM *vm, uint8_t op)
 				for (i = 0; i < vm->out_len; ++i)
 					if (((uint8_t)vm->out[i] & 0xC0) != 0x80)
 						++t;
+			r[cmn_reg[0]] = whole(t);
+			return CMN_CONTINUE;
+		case SYS_DIGITS:
+			/* the number's thousandths, divided by 10 a byte at a
+			   time, so each step is 16 bits by 8 */
+			if ((f = (uint32_t)r[cmn_reg[1]]) == (uint32_t)CMN_INVALID)
+				return CMN_E_INVALID_OPERAND;
+			if ((int32_t)f < 0)
+				f = 0 - f;
+			b[0] = (uint8_t)f;
+			b[1] = (uint8_t)(f >> 8);
+			b[2] = (uint8_t)(f >> 16);
+			b[3] = (uint8_t)(f >> 24);
+			/* n: the bytes still to divide, high zeros left out */
+			for (n = 4; n && !b[n - 1]; --n)
+				;
+			t = 0;
+			do {
+				if (vm->rsi >= CMN_STACK)
+					return CMN_E_STACK_OVERFLOW;
+				c = 0;
+				for (i = n; i--; ) {
+					v[0] = (uint16_t)((uint16_t)c << 8 | b[i]);
+					b[i] = (uint8_t)(v[0] / 10);
+					c = (uint8_t)(v[0] - b[i] * 10);
+				}
+				if (n && !b[n - 1])
+					--n;
+				vm->rs[vm->rsi++] = whole((uint16_t)(c + '0'));
+				++t;
+			} while (n);
 			r[cmn_reg[0]] = whole(t);
 			return CMN_CONTINUE;
 		case SYS_SQRT:
