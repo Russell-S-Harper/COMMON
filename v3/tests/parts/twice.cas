@@ -1,0 +1,8 @@
+; for inc.cas: a code block and a data block, with an INC of its own
+RCD(_TWICE)
+BGN(TWICE)
+	ADD(R0, R0, R0)
+	RTN
+END(TWICE)
+END(_TWICE)
+INC('seven.cas')

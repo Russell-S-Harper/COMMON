@@ -1,0 +1,3 @@
+RCD(T)
+	SET(R0, 1)			; #ExpectError program counter out of range
+END(T)

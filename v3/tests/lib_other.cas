@@ -1,0 +1,12 @@
+; another library, in place of lib/common.clb: #Library libraries/good.clb
+LIB(CLB_TRIPLE)
+RCD(MAIN)
+	SET(R0, 2.5)
+	BRS(CLB_TRIPLE)
+	SET(R1, 7.5)
+	CMR(R0, R1)
+	BRE(_1)
+	SYS(PUTS, CON, 'not ')
+_1	SYS(PUTS, CON, '7.500\n')	; #Expect 7.500
+	ESC
+END(MAIN)

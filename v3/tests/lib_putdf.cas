@@ -1,0 +1,43 @@
+; Numbers in decimal, BASIC's format and as characters from the library
+RCD(T)
+	LIB(CLB_PUTDF, CLB_PUTB, CLB_PUTC)
+	SET(R1, CON)
+	SET(R0, -1234567.891)
+	SET(R2, 2)
+	SET(R3, 15)
+	SET(R4, 1)
+	BRS(CLB_PUTDF)
+	SYS(PUTS, CON, '|')		; #Expect   -1,234,567.89|0|0|1234|
+	SET(R0, -0.4)			; no '-' for a result of 0
+	SET(R2, 0)
+	SET(R3, 0)
+	SET(R4, 0)
+	BRS(CLB_PUTDF)
+	SYS(PUTS, CON, '|')
+	SET(R0, 0.5)			; half to even
+	BRS(CLB_PUTDF)
+	SYS(PUTS, CON, '|')
+	SET(R0, 1234.5)			; to the even one
+	BRS(CLB_PUTDF)
+	SYS(PUTS, CON, '|\n')
+	SET(R0, 0.5)
+	BRS(CLB_PUTB)			; #Expect  .5 -2.25  12  5E-03  1234567.89 |
+	SET(R0, -2.25)
+	BRS(CLB_PUTB)
+	SET(R0, 12)
+	BRS(CLB_PUTB)
+	SET(R0, 0.005)
+	BRS(CLB_PUTB)
+	SET(R0, 1234567.885)		; from a million, 2 places, half away from zero
+	BRS(CLB_PUTB)
+	SYS(PUTS, CON, '|\n')
+	SET(R0, 8364)			; the euro sign, 3 bytes, and U+1F600, 4
+	BRS(CLB_PUTC)
+	SET(R0, 128512)
+	BRS(CLB_PUTC)
+	SET(R0, 27)			; escape: U+FFFD
+	BRS(CLB_PUTC)
+	SET(R0, 10)
+	BRS(CLB_PUTC)			; #Expect €😀�
+	ESC
+END(T)

@@ -1,0 +1,4 @@
+RCD(T)
+	SET(R0, T)		; #CompileError 'T' is not a number, constant or data label
+	ESC
+END(T)

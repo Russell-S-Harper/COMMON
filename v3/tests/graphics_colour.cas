@@ -1,0 +1,8 @@
+RCD(T)
+	SET(R0, 1)
+	SYS(SCREEN, R0)
+	SET(R1, 0)
+	SET(R2, 256)
+	SYS(GPOS, R1, R1, R2)	; #ExpectError argument out of range
+	SYS(PUTS, GFX, 'x')
+END(T)

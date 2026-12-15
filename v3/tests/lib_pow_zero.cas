@@ -1,0 +1,8 @@
+; POW of 0 to a negative power divides by zero, as BASIC does
+RCD(MAIN)
+	SET(R0, 0)
+	SET(R1, -1)
+	BRS(CLB_POW)			; #ExpectError division by zero
+	ESC
+END(MAIN)
+LIB(CLB_POW)

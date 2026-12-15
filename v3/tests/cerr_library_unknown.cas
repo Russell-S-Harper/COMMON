@@ -1,0 +1,5 @@
+; a library with an error: #Library libraries/unknown.clb
+LIB(CLB_TWICE)			; #CompileError 'CLB_NOWHERE' is not in the library
+RCD(MAIN)
+	ESC
+END(MAIN)

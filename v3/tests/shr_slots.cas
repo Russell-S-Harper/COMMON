@@ -1,0 +1,25 @@
+; SHR: 255 numbered slots. A slot never written sets U on SHRGET and leaves
+; the register alone; a written one reads back, in this job or another.
+RCD(T)
+	LIB(CLB_PUTD)
+	SET(R1, CON)
+	SET(R5, 254)
+	SET(R0, 99)
+	SYS(SHRGET, R0, R5)
+	BRU(_1)
+	SYS(PUTS, CON, 'no U ')
+_1	BRS(CLB_PUTD)
+	SYS(PUTS, CON, '\n')		; #Expect 99.000
+	SET(R6, -12.345)
+	SYS(SHRPUT, R5, R6)
+	SYS(SHRGET, R0, R5)
+	BRU(_2)
+	BRO(_2)
+	BRS(CLB_PUTD)
+	SYS(PUTS, CON, '\n')		; #Expect -12.345
+	SET(R5, 255)
+	SYS(SHRGET, R0, R5)		; #ExpectError argument out of range
+	ESC
+_2	SYS(PUTS, CON, 'flag\n')
+	ESC
+END(T)

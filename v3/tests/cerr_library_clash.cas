@@ -1,0 +1,5 @@
+; a library with an error: #Library libraries/clash.clb
+LIB(CLB_TWICE)			; #CompileError 'CLB_TWICE' is defined by both ONE and TWO
+RCD(MAIN)
+	ESC
+END(MAIN)

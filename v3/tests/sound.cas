@@ -1,0 +1,37 @@
+; S5 sound, on a target without sound: each operation checks its
+; arguments and plays nothing, and BUSY gives 0
+
+RCD(T)
+	LIB(CLB_PUTD)
+	SET(R1, 15.9)				; int() of each value
+	SET(R2, 3)
+	SET(R3, 63)
+	SYS(TONE, R1, R2, R3)
+	SET(R2, 24414)				; the highest frequency
+	SET(R4, 1000)				; the longest duration
+	SYS(PLAY, R1, R2, R3, R4)
+	SET(R2, 440.5)
+	SET(R3, 0)
+	SET(R4, 0)
+	SYS(PLAY, R1, R2, R3, R4)
+	SET(R5, 0)				; neither side, then each
+	SYS(PAN, R1, R5)
+	SET(R5, 3.5)
+	SYS(PAN, R1, R5)
+	SET(R0, 5)
+	SYS(BUSY, R0, R1)
+	PSH(R0)			; #Expect 0.000
+	PSH(R1)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, '\n')
+	SET(R0, 5)				; a tune's loop ends at once
+_1	SYS(YIELD)
+	SYS(BUSY, R0, R1)
+	TST(R0)
+	BRP(_1)
+	SYS(PUTS, CON, 'done\n')			; #Expect done
+	ESC
+END(T)

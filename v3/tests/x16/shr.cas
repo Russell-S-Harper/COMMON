@@ -1,0 +1,35 @@
+; S1 SHR on the Commander X16 leaves numbers in golden RAM, where the
+; next program run by the interpreter reads them.
+
+; #Then parts/shr_read.cas
+
+RCD(T)
+
+	PSH(R9)
+	SET(R9, 0)
+	SYS(SHRGET, R0, R9)
+	POP(R9)
+	BRU(_1)
+	SYS(PUTS, VIA2, 'left over')
+	SYS(END, VIA2)
+	ESC
+_1	SYS(PUTS, VIA2, 'first run')		; #DevExpect first run
+	SYS(END, VIA2)
+	SET(R0, 1234.5)
+	SET(R1, -0.001)
+	PSH(R9)
+	SET(R9, 0)
+	SYS(SHRPUT, R9, R0)
+	INR(R9)
+	SYS(SHRPUT, R9, R1)
+	POP(R9)
+	PSH(R9)
+	SET(R9, 5)
+	PSH(R0)
+	SET(R0, 1)
+	SYS(SHRPUT, R9, R0)
+	POP(R0)
+	POP(R9)
+	ESC
+
+END(T)

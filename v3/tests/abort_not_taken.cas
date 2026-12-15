@@ -1,0 +1,8 @@
+; an ABORT that is branched around has no effect
+RCD(T)
+	BRI(_1)
+	SYS(PUTS, ERR, 'should not happen')
+	SYS(ABORT)
+_1	SYS(PUTS, CON, 'fine\n')			; #Expect fine
+	ESC
+END(T)

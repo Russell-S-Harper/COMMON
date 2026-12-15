@@ -1,0 +1,6 @@
+; two routines with one name
+ROUTINE(ONE)
+RCD(CLB_TWICE)
+	RTN
+END(CLB_TWICE)
+ROUTINE(ONE)

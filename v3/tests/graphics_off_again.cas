@@ -1,0 +1,8 @@
+; drawing after SCREEN 0 is an error, as before SCREEN 1
+RCD(T)
+	SET(R0, 1)
+	SYS(SCREEN, R0)
+	SET(R0, 0)
+	SYS(SCREEN, R0)
+	SYS(LINE, R0, R0, R0, R0, R0)	; #ExpectError graphics screen not on
+END(T)

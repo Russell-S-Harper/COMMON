@@ -1,0 +1,5 @@
+; code before the first routine
+RCD(CLB_TWICE)
+	RTN
+END(CLB_TWICE)
+ROUTINE(ONE)

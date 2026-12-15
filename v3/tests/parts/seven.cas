@@ -1,0 +1,4 @@
+; for inc.cas: included from parts/twice.cas, so found next to it
+RDT(_SEVEN)
+	DEF(SEVEN, 7)
+END(_SEVEN)

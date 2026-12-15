@@ -1,0 +1,9 @@
+; CLB_ names belong to the library, so a program's can't clash with them
+LIB(CLB_SIN)
+RCD(MAIN)
+	BRS(CLB_SIN)
+	ESC
+END(MAIN)
+RCD(CLB_COS)			; #CompileError 'CLB_COS' starts with CLB_, which only the library may use
+	RTN
+END(CLB_COS)

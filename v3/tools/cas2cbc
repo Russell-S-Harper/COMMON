@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""cas2cbc: compile COMMON assembly (.cas) to COMMON byte code (.cbc).
+
+usage: cas2cbc [-l] [-I dir]... [-L library.clb] [-o out.cbc] in.cas
+
+    -l   print a listing (offsets, bytes, source) to stdout
+    -I   a directory to search for INC files, after the including file's own
+    -L   the library LIB takes routines from; by default lib/common.clb
+    -o   output file; by default the input name with .cbc
+
+See cmn/assembler.py, and cmn/library.py for the library.
+"""
+
+import argparse
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from cmn import bytecode as bc          # noqa: E402
+from cmn.assembler import Assembler     # noqa: E402
+
+LIBRARY = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), 'lib', 'common.clb')
+
+
+def main():
+    # source text is read as Latin-1 so every byte passes through unchanged
+    sys.stdout.reconfigure(encoding='latin-1')
+    sys.stderr.reconfigure(encoding='latin-1')
+    parser = argparse.ArgumentParser(prog='cas2cbc',
+                                     description='Compile COMMON assembly to COMMON byte code.')
+    parser.add_argument('-l', action='store_true', help='print a listing')
+    parser.add_argument('-I', action='append', default=[], metavar='dir',
+                        help='a directory to search for INC files')
+    parser.add_argument('-L', metavar='library.clb', default=LIBRARY,
+                        help='the library LIB takes routines from')
+    parser.add_argument('-o', metavar='out.cbc', help='output file')
+    parser.add_argument('source', metavar='in.cas')
+    options = parser.parse_args()
+
+    source = options.source
+    if not os.path.isfile(source):
+        print(f'{source}: cannot read', file=sys.stderr)
+        return 1
+    output = options.o or os.path.splitext(source)[0] + '.cbc'
+
+    assembler = Assembler(options.I, options.L)
+    image = assembler.assemble(source, options.l)
+    if image is None:
+        n = assembler.errors
+        print(f"{n} error{'' if n == 1 else 's'}", file=sys.stderr)
+        return 1
+    try:
+        with open(output, 'wb') as f:
+            f.write(image)
+    except OSError:
+        print(f'{output}: write failed', file=sys.stderr)
+        try:
+            os.remove(output)
+        except OSError:
+            pass
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

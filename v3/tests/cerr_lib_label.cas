@@ -1,0 +1,5 @@
+; LIB takes no label
+RCD(MAIN)
+	ESC
+END(MAIN)
+X	LIB(CLB_SIN)		; #CompileError label 'X' is not allowed before LIB

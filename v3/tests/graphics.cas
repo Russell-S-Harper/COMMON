@@ -1,0 +1,34 @@
+; S4 graphics, on a target without a screen: each operation checks its
+; arguments and draws nothing; values are int() of the registers
+
+RCD(T)
+	LIB(CLB_PUTD)
+	SET(R0, 1.9)
+	SYS(SCREEN, R0)
+	SET(R1, 319.999)
+	SET(R2, 239.5)
+	SET(R3, 255)
+	SYS(PSET, R1, R2, R3)
+	SET(R4, 0)
+	SET(R5, 0)
+	SYS(LINE, R1, R2, R4, R5, R3)
+	SYS(FRAME, R1, R2, R4, R5, R3)
+	SYS(RECT, R4, R5, R1, R2, R3)
+	SET(R6, 15)
+	SYS(PALETTE, R3, R6, R4, R6)
+	SYS(GPOS, R4, R5, R3)
+	SYS(PUTS, GFX, 'Score: ')
+	PSH(R0)
+	PSH(R1)
+	CPR(R0, R3)
+	SET(R1, GFX)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, GFX, ' café')
+	SET(R0, 0)
+	SYS(SCREEN, R0)
+	SYS(SCREEN, R0)			; already off
+	SYS(PUTS, CON, 'done\n')			; #Expect done
+	ESC
+END(T)

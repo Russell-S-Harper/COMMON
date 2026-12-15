@@ -1,0 +1,6 @@
+; voices are 0 to 15
+RCD(T)
+	SET(R1, 16)
+	SET(R2, 0)
+	SYS(TONE, R1, R2, R2)	; #ExpectError argument out of range
+END(T)

@@ -1,0 +1,9 @@
+; S9 ABORT ends only that job: cmn exits with status 3
+
+; #Job parts/stop.cas
+
+RCD(T)
+	SYS(YIELD)
+	SYS(PUTS, CON, 'main carries on\n')		; #Expect main carries on
+	ESC						; #ExpectAbort stopped here
+END(T)

@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""bas2cas: translate Commodore BASIC V2 (as on the Commander X16) to COMMON
+assembly (.cas), for cas2cbc.
+
+usage: bas2cas [-o out.cas] prog.bas
+
+Errors and warnings go to stderr. Exit status 0 on success, 1 for errors,
+and then nothing is written. See cmn/basic.py for the language.
+"""
+
+import argparse
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from cmn.basic import translate     # noqa: E402
+
+
+def main():
+    # source text is read as Latin-1 so every byte passes through unchanged
+    sys.stderr.reconfigure(encoding='latin-1')
+    parser = argparse.ArgumentParser(prog='bas2cas',
+                                     description='Translate BASIC V2 to COMMON assembly.')
+    parser.add_argument('-o', metavar='out.cas', help='output file; by default the input name with .cas')
+    parser.add_argument('source', metavar='prog.bas')
+    options = parser.parse_args()
+    output = options.o or os.path.splitext(options.source)[0] + '.cas'
+    try:
+        with open(options.source, encoding='latin-1') as f:
+            text = f.read()
+    except OSError:
+        print(f'{options.source}: cannot read', file=sys.stderr)
+        return 1
+    result, messages = translate(options.source, text)
+    for m in messages:
+        print(m, file=sys.stderr)
+    if result is None:
+        return 1
+    try:
+        with open(output, 'w', encoding='latin-1') as f:
+            f.write(result)
+    except OSError:
+        print(f'{output}: cannot write', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

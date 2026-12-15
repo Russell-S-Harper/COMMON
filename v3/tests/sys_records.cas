@@ -1,0 +1,22 @@
+; Each stream's record: console text is kept until a newline or END, and
+; switching from the console to ERR writes the console's bytes first. A log
+; entry is written whole at END, after its timestamp, and ERR text at a
+; newline. An empty END writes an empty log entry.
+RCD(T)
+	SYS(PUTS, CON, 'one ')
+	SYS(PUTS, CON, 'line\n')		; #Expect one line
+	SYS(PUTS, CON, 'no newline')
+	SYS(END, CON)
+	SYS(PUTS, CON, '\n')			; #Expect no newline
+	SYS(PUTS, LOG, 'an entry, ')
+	SYS(PUTS, LOG, 'in parts')
+	SYS(END, LOG)				; #ExpectLog an entry, in parts
+	SYS(END, LOG)				; #ExpectLog 
+	SYS(PUTS, LOG, 'tab	and bell')
+	SET(R0, LOG)
+	SET(R1, 7)
+	SYS(PUT, R0, R1)
+	SYS(END, LOG)				; #ExpectLog tab	and bell?
+	SYS(PUTS, CON, 'kept\n')		; #Expect kept
+	ESC
+END(T)

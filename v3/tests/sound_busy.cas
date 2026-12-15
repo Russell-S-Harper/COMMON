@@ -1,0 +1,4 @@
+RCD(T)
+	SET(R1, -1)
+	SYS(BUSY, R0, R1)	; #ExpectError argument out of range
+END(T)

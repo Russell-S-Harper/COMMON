@@ -1,0 +1,3 @@
+RCD(T)
+	BRI(NOWHERE)			; #CompileError 'NOWHERE' is not defined
+END(T)

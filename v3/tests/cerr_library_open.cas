@@ -1,0 +1,5 @@
+; a library with an error: #Library libraries/open.clb
+LIB(CLB_TWICE)			; #CompileError missing END(_ONE) in routine ONE
+RCD(MAIN)
+	ESC
+END(MAIN)

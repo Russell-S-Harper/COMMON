@@ -1,0 +1,7 @@
+; The data file can't be written, and a stream number must exist
+RCD(T)
+	SET(R0, 6)
+	SET(R1, 65)
+	SYS(PUT, R0, R1)	; #ExpectError stream not usable here
+	ESC
+END(T)

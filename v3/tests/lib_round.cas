@@ -1,0 +1,67 @@
+; Rounding in the library: whole numbers and places, each direction
+RCD(T)
+	LIB(CLB_INT, CLB_FLOOR, CLB_CEIL, CLB_ROUND, CLB_ROUNDP, CLB_FLOORP, CLB_FRAC, CLB_PUTD)
+	SET(R1, CON)
+	SET(R0, -2.5)
+	BRS(CLB_INT)
+	BRS(CLB_PUTD)			; #Expect -2.000 -3.000 -2.000 -2.000 -4.000 4.000
+	SYS(PUTS, CON, ' ')
+	SET(R0, -2.5)
+	BRS(CLB_FLOOR)
+	BRS(CLB_PUTD)
+	SYS(PUTS, CON, ' ')
+	SET(R0, -2.5)
+	BRS(CLB_CEIL)
+	BRS(CLB_PUTD)
+	SYS(PUTS, CON, ' ')
+	SET(R0, -2.5)
+	BRS(CLB_ROUND)			; half to even
+	BRS(CLB_PUTD)
+	SYS(PUTS, CON, ' ')
+	SET(R0, -3.5)
+	BRS(CLB_ROUND)
+	SET(R2, 1)
+	ADD(R0, R0, R2)
+	SUB(R0, R0, R2)
+	BRS(CLB_PUTD)
+	SYS(PUTS, CON, ' ')
+	SET(R0, 3.5)
+	BRS(CLB_ROUND)
+	BRS(CLB_PUTD)
+	SYS(PUTS, CON, '\n')
+	PSH(R1)				; places in R1
+	SET(R0, 1.235)
+	SET(R1, 2)
+	BRS(CLB_ROUNDP)			; 1.24, the even one
+	SET(R2, 1.245)
+	CPR(R3, R0)
+	CPR(R0, R2)
+	BRS(CLB_ROUNDP)			; 1.24
+	CPR(R4, R0)
+	SET(R0, -0.019)
+	SET(R1, 1)
+	BRS(CLB_FLOORP)			; -0.1
+	CPR(R5, R0)
+	SET(R0, -7.125)
+	BRS(CLB_FRAC)			; -0.125
+	POP(R1)
+	CPR(R6, R0)
+	CPR(R0, R3)
+	BRS(CLB_PUTD)			; #Expect 1.240 1.240 -0.100 -0.125
+	SYS(PUTS, CON, ' ')
+	CPR(R0, R4)
+	BRS(CLB_PUTD)
+	SYS(PUTS, CON, ' ')
+	CPR(R0, R5)
+	BRS(CLB_PUTD)
+	SYS(PUTS, CON, ' ')
+	CPR(R0, R6)
+	BRS(CLB_PUTD)
+	SYS(PUTS, CON, '\n')
+	SET(R0, 2147483.647)		; too large to round up: O
+	BRS(CLB_CEIL)
+	BRO(_1)
+	SYS(PUTS, CON, 'no ')
+_1	SYS(PUTS, CON, 'O\n')		; #Expect O
+	ESC
+END(T)

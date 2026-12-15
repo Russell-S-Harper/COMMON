@@ -1,0 +1,6 @@
+; a routine asks for a name no routine defines
+ROUTINE(ONE)
+	LIB(CLB_NOWHERE)
+RCD(CLB_TWICE)
+	RTN
+END(CLB_TWICE)

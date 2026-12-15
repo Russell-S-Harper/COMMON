@@ -1,0 +1,7 @@
+; a routine leaves a block open
+ROUTINE(ONE)
+RCD(_ONE)
+BGN(CLB_TWICE)
+	RTN
+END(CLB_TWICE)
+ROUTINE(TWO)

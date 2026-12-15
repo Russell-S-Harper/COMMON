@@ -1,0 +1,5 @@
+; a ROUTINE line without a name
+ROUTINE()
+RCD(CLB_TWICE)
+	RTN
+END(CLB_TWICE)

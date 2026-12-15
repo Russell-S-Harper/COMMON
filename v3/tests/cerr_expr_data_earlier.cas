@@ -1,0 +1,7 @@
+RDT(_)
+BUF	RES(1)
+END(_)
+EQU(X, BUF + 1)		; #CompileError 'BUF' is not a constant; only numbers and constants defined earlier are allowed
+RCD(T)
+	ESC
+END(T)

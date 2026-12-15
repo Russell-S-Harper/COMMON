@@ -1,0 +1,24 @@
+; S9 TICKS: off the X16 the clock is simulated, a sixtieth later at each
+; read, from 0; it leaves the flags as they were
+
+RCD(T)
+	LIB(CLB_PUTD)
+	SYS(TICKS, R0)
+	SYS(TICKS, R1)
+	SUB(R2, R1, R0)
+	PSH(R0)			; #Expect 1.000
+	PSH(R1)
+	CPR(R0, R2)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, '\n')
+	SET(R3, 0)
+	TST(R3)
+	SYS(TICKS, R4)
+	BRZ(_1)
+	SYS(PUTS, CON, 'flags changed\n')
+_1	SYS(PUTS, CON, 'done\n')			; #Expect done
+	ESC
+END(T)

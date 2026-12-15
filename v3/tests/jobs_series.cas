@@ -1,0 +1,30 @@
+; A program split in two: the first stage leaves its result and a marker
+; with SHR, and the next stage waits for the marker, yielding meanwhile
+
+; #Job parts/stage1.cas
+
+RCD(T)
+	LIB(CLB_PUTD)
+_1	PSH(R9)
+	SET(R9, 197)
+	PSH(R0)
+	SYS(SHRGET, R0, R9)
+	POP(R0)
+	POP(R9)
+	BRU(_2)
+	PSH(R9)
+	SET(R9, 186)
+	SYS(SHRGET, R0, R9)
+	POP(R9)
+	SYS(PUTS, CON, 'stage 2 got ')		; #Expect stage 1 wrote 42.000
+	PSH(R0)
+	PSH(R1)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, '\n')
+	ESC						; #Expect stage 2 got 42.000
+_2	SYS(YIELD)
+	BRS(_1)
+END(T)

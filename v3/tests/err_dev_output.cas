@@ -1,0 +1,14 @@
+; VIA2 exists only on the Commander X16 build
+RCD(T)
+	LIB(CLB_PUTD)
+	SET(R0, 1.5)
+	SYS(PUTS, VIA2, 'value ')	; #ExpectError device not available
+	PSH(R0)
+	PSH(R1)
+	SET(R1, VIA2)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(END, VIA2)
+	ESC
+END(T)

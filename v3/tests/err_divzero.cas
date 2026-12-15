@@ -1,0 +1,8 @@
+RCD(T)
+	SET(R0, 1)
+	SET(R1, 0)
+	SYS(PUTS, CON, 'before\n')		; #Expect before
+	DIV(R2, R0, R1)			; #ExpectError division by zero
+	SYS(PUTS, CON, 'after\n')
+	ESC
+END(T)

@@ -1,0 +1,40 @@
+; DIGITS pushes the digits of a number's thousandths, the lowest first, and
+; gives how many: popping them writes the number with no point. The count
+; is written as one character, '0' + count, so 10 is ':'
+RCD(T)
+	SET(R2, 0)
+	BRS(_SHOW)			; #Expect 0 1
+	SET(R2, 5)
+	BRS(_SHOW)			; #Expect 5000 4
+	SET(R2, -123.456)
+	BRS(_SHOW)			; #Expect 123456 6
+	SET(R2, 0.001)
+	BRS(_SHOW)			; #Expect 1 1
+	SET(R2, 0.07)
+	BRS(_SHOW)			; #Expect 70 2
+	SET(R2, 65.536)
+	BRS(_SHOW)			; #Expect 65536 5
+	SET(R2, 2147483.647)
+	BRS(_SHOW)			; #Expect 2147483647 :
+	SET(R2, -2147483.647)
+	BRS(_SHOW)			; #Expect 2147483647 :
+	SET(R2, 1000000)
+	BRS(_SHOW)			; #Expect 1000000000 :
+	ESC
+
+; write R2's digits, a space and the count, then a newline
+_SHOW	SET(R1, CON)
+	SYS(DIGITS, R3, R2)
+	CPR(R4, R3)
+_1	POP(R0)
+	SYS(PUT, R1, R0)
+	DCR(R4)
+	TST(R4)
+	BRP(_1)
+	SYS(PUTS, CON, ' ')
+	SET(R0, 48)
+	ADD(R0, R0, R3)
+	SYS(PUT, R1, R0)
+	SYS(PUTS, CON, '\n')
+	RTN
+END(T)
