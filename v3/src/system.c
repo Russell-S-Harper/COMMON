@@ -79,6 +79,15 @@ static uint16_t small(int32_t r)
 	return (uint16_t)((uint16_t)((uint32_t)r >> 3) / 125);
 }
 
+/* t as a number, t * 1000: by 125 in 16 bits then a shift when it fits,
+   which on a 6502 is much faster than a 32-bit multiply */
+static int32_t whole(uint16_t t)
+{
+	if (t <= 524)
+		return (int32_t)((uint32_t)(uint16_t)(t * 125u) << 3);
+	return (int32_t)t * CMN_SCALE;
+}
+
 /* The VIA2 expansion at $9F10, the X16's only device; reading $FF means
    no data yet */
 #ifdef __CX16__
@@ -309,7 +318,7 @@ static int get(CMN_VM *vm, int32_t *r, uint8_t s)
 		if (c == 0xFF)
 			vm->f |= F_U;
 		else
-			*r = (int32_t)c * CMN_SCALE;
+			*r = whole((uint8_t)c);
 		return CMN_CONTINUE;
 #else
 		return CMN_E_NO_DEVICE;
@@ -345,7 +354,7 @@ static int get(CMN_VM *vm, int32_t *r, uint8_t s)
 	/* the line typed ends with a newline */
 	if (c == '\n' && s == STREAM_CON)
 		column = 0;
-	*r = (int32_t)(uint8_t)c * CMN_SCALE;
+	*r = whole((uint8_t)c);
 	return CMN_CONTINUE;
 }
 
@@ -550,7 +559,7 @@ int cmn_system(CMN_VM *vm, uint8_t op)
 				for (i = 0; i < vm->out_len; ++i)
 					if (((uint8_t)vm->out[i] & 0xC0) != 0x80)
 						++t;
-			r[cmn_reg[0]] = (int32_t)t * CMN_SCALE;
+			r[cmn_reg[0]] = whole(t);
 			return CMN_CONTINUE;
 		case SYS_SQRT:
 		case SYS_RND:

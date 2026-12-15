@@ -92,11 +92,28 @@ HOT_BEGIN
    must be in range */
 static int cell(const CMN_VM *vm, int32_t v, uint16_t *i)
 {
-	if (v == CMN_INVALID)
+	uint16_t h, l;
+
+	if (INVALID(v))
 		return CMN_E_INVALID_OPERAND;
-	if (v <= -CMN_SCALE || v >= (int32_t)vm->data_len * CMN_SCALE)
+	if (NEGATIVE(v)) {
+		if (v <= -CMN_SCALE)
+			return CMN_E_DATA_RANGE;
+		*i = 0;
+		return CMN_CONTINUE;
+	}
+	/* below 2^23, int(v / 1000) without 32-bit arithmetic, slow on a
+	   6502: with h bits 13-22 of v and l bits 3-12, v / 8 = 1024h + l =
+	   125 * 8h + 24h + l, so v / 1000 = 8h + (24h + l) / 125, and
+	   24h + l fits 16 bits */
+	if (BYTE(v, 3) || BYTE(v, 2) & 0x80)
 		return CMN_E_DATA_RANGE;
-	*i = v < 0 ? 0 : (uint16_t)(v / CMN_SCALE);
+	h = (uint16_t)((uint16_t)BYTE(v, 2) << 3 | BYTE(v, 1) >> 5);
+	l = (uint16_t)((uint16_t)(BYTE(v, 1) & 0x1F) << 5 | BYTE(v, 0) >> 3);
+	h = (uint16_t)((h << 3) + (uint16_t)(24 * h + l) / 125);
+	if (h >= vm->data_len)
+		return CMN_E_DATA_RANGE;
+	*i = h;
 	return CMN_CONTINUE;
 }
 
@@ -182,20 +199,25 @@ int cmn_slice(CMN_VM *machine, uint16_t n)
 				continue;
 			}
 			form = forms[op];
-			/* the operands' length: register bytes, numbers, string */
+			/* the operands' length: register bytes, numbers, string
+			   (shifts, not division, which cc65 does slowly) */
 			r = SYS_FORM_REGISTERS(form);
-			k = (uint8_t)((r + 1) / 2 + SYS_FORM_NUMBERS(form) + 2 * SYS_FORM_STRINGS(form));
+			q = SYS_FORM_NUMBERS(form);
+			k = (uint8_t)(((uint8_t)(r + 1) >> 1) + q + (SYS_FORM_STRINGS(form) << 1));
 			if (len - pc < k) {
 				s = CMN_E_PC_RANGE;
 				continue;
 			}
-			for (k = 0; k < r; ++k) {
-				p = code[pc + k / 2];
-				if ((cmn_reg[k] = (k & 1) ? p & 0x0F : p >> 4) >= CMN_REGISTERS)
+			/* two registers a byte, the first in the high nibble; an odd
+			   count leaves the last low nibble unused */
+			for (k = 0; k < r; k += 2) {
+				p = code[pc++];
+				if ((cmn_reg[k] = (uint8_t)(p >> 4)) >= CMN_REGISTERS)
+					s = CMN_E_BAD_REGISTER;
+				if ((uint8_t)(k + 1) < r && (cmn_reg[k + 1] = (uint8_t)(p & 0x0F)) >= CMN_REGISTERS)
 					s = CMN_E_BAD_REGISTER;
 			}
-			pc += (uint16_t)((r + 1) / 2);
-			for (k = 0; k < SYS_FORM_NUMBERS(form); ++k)
+			for (k = 0; k < q; ++k)
 				cmn_num[k] = code[pc++];
 			if (SYS_FORM_STRINGS(form)) {
 				w = GET16(code + pc);
