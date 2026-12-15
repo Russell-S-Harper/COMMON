@@ -760,7 +760,7 @@ END(_POW)
 
 ROUTINE(PSG)
 ; the Commander X16 BASIC's PSG sound statements, for COMMON
-; programs, played through S5 (cmbasic translates them to these)
+; programs, played through SYS(PLAY) (bas2cas translates them to these)
 ;
 ;	LIB(CLB_PSGNOTE)
 ;	SET(R0, 0)
@@ -787,8 +787,8 @@ ROUTINE(PSG)
 ; The X16's statements set a voice and leave it sounding, so each voice's
 ; frequency and volume are kept, in PSG_F and PSG_V (volume 63 to start
 ; with, as after a reset), and each statement plays the voice again with
-; S5's PLAY, without a duration. A release plays frequency 0 at volume 0.
-; S5's PAN applies from the next PLAY, so PSGPAN plays the voice again
+; SYS(PLAY), without a duration. A release plays frequency 0 at volume 0.
+; SYS(PAN) applies from the next PLAY, so PSGPAN plays the voice again
 ; too. PSGNOTE's frequency is octave 4's, from PSG_N, doubled or halved.
 
 	LIB(CLB_FLOOR)
@@ -957,7 +957,7 @@ END(_PSGCELLS)
 
 ROUTINE(PLAY)
 ; the Commander X16 BASIC's PSGPLAY and PSGCHORD, for COMMON
-; programs (cmbasic translates them to these)
+; programs (bas2cas translates them to these)
 ;
 ;	LIB(CLB_PLAY)
 ;	SET(R0, 0)
@@ -968,7 +968,7 @@ ROUTINE(PLAY)
 ; when they end; CHORD starts each note on the next voice, voice 0
 ; following 15, and returns at once, leaving them playing, a rest
 ; releasing its voice. The string is cells, one for each of the X16's
-; tokens (cmbasic writes them from the string, checked), from the cell
+; tokens (bas2cas writes them from the string, checked), from the cell
 ; R1 indexes:
 ;
 ;	a note or rest	1 + pitch + 16 * dots + 64 * length, where the pitch
@@ -987,7 +987,7 @@ ROUTINE(PLAY)
 ; voice out of range stops the job with ?ILLEGAL QUANTITY ERROR. It uses
 ; the PSG routine.
 ;
-; Each note's end is added to PLAY_TARGET, in sixtieths of S9's clock
+; Each note's end is added to PLAY_TARGET, in sixtieths of SYS(TICKS)
 ; from the string's start, fractions kept, and _WAIT yields until
 ; PLAY_PASSED, the sixtieths counted so far, reaches it, so the notes keep
 ; time however long the work between them takes.
@@ -1235,7 +1235,7 @@ RDT(_PLAYCELLS)
 CLB_PLAY_V	RES(1)				; the voice
 CLB_PLAY_P	RES(1)				; the next cell
 CLB_PLAY_C	RES(1)				; 1 for a chord
-CLB_PLAY_LAST	RES(1)			; S9's clock when last read
+CLB_PLAY_LAST	RES(1)			; SYS(TICKS) when last read
 CLB_PLAY_PASSED	RES(1)
 CLB_PLAY_TARGET	RES(1)
 CLB_PLAY_ON	RES(1)				; when the note is released
@@ -1243,7 +1243,7 @@ END(_PLAYCELLS)
 
 ROUTINE(OVAL)
 ; the Commander X16 BASIC's OVAL and RING, for COMMON programs,
-; drawn through S4 (cmbasic translates them to these)
+; drawn with SYS(RECT) (bas2cas translates them to these)
 ;
 ;	LIB(CLB_OVAL)
 ;	SET(R0, 100)
@@ -1257,10 +1257,10 @@ ROUTINE(OVAL)
 ; the colour; R0-R9 are used. OVAL fills the oval in the box; RING draws
 ; its outline, the pixels of OVAL's shape with a neighbour above, below
 ; or beside them outside it. A corner off the screen, or a colour out of
-; range, is S4's error, as for RECT; so is drawing with the graphics
+; range, is SYS(RECT)'s error; so is drawing with the graphics
 ; screen off.
 ;
-; S4 has no oval (the KERNAL's needs the carry, which C can't pass), so
+; SYS has no oval (the KERNAL's needs the carry, which C can't pass), so
 ; the shape is drawn a row at a time with RECT. In half pixels, with the
 ; box W wide and H high, the row 2y = y1 + y2 + D has the pixels x where
 ; (|2x - (x1 + x2)| + 1/2)^2 <= q = W^2 (H^2 - D^2) / H^2, and at least
@@ -1405,14 +1405,14 @@ END(_OVALCELLS)
 
 ROUTINE(SLEEP)
 ; the Commander X16 BASIC's SLEEP, for COMMON programs
-; (cmbasic translates it to this)
+; (bas2cas translates it to this)
 ;
 ;	LIB(CLB_SLEEP)
 ;	SET(R0, 29)
 ;	BRS(CLB_SLEEP)			; waits half a second
 ;
-; SLEEP waits for R0 + 1 ticks of S9's clock, sixtieths of a second, R0
-; from 0 to 65535, with S9 YIELD meanwhile, so other jobs run. R0-R5 are
+; SLEEP waits for R0 + 1 ticks of SYS(TICKS), sixtieths of a second, R0
+; from 0 to 65535, with SYS(YIELD) meanwhile, so other jobs run. R0-R5 are
 ; used, and R6-R9 kept. R0 out of range stops the job with ?ILLEGAL
 ; QUANTITY ERROR, as X16 BASIC does. The clock counts to 65535 and starts
 ; again, so the ticks between readings are added up. Off the X16 the

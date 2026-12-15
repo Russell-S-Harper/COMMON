@@ -6,14 +6,14 @@ statements.
 
     #Expect text         a line the program must print, in order
     #ExpectError text    the run must fail (status 2), text in its message
-    #ExpectAbort text    the run must stop with S9 ABORT (status 3), text in
+    #ExpectAbort text    the run must stop with SYS(ABORT) (status 3), text in
                          its message
     #CompileError text   compiling must fail with text in its messages
     #Input text          a line given to the program's input, in order;
                          with none, the input is empty
-    #Data text           a line of the data file (S0 DAT), in order; with
+    #Data text           a line of the data file (stream DAT), in order; with
                          none, there is no data file
-    #ExpectLog text      a log entry (S1 LOG) after its timestamp, in order;
+    #ExpectLog text      a log entry (stream LOG) after its timestamp, in order;
                          with none, there must be no log
     #Job file.cas        another program to run as a job, in order, a path
                          relative to tests/

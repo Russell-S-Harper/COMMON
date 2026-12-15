@@ -1,8 +1,9 @@
 """The COMMON assembler: COMMON assembly (.cas) to byte code (.cbc).
 
 Pass 1 gives every label its value, and pass 2, run only when pass 1 found
-no errors, emits the code. The source syntax is v2's (see v2/README.md),
-plus LIB, which asks for routines from the library (see library.py).
+no errors, emits the code. The source syntax is described in README.md:
+v2's, with SYS for system operations and LIB, which asks for routines
+from the library (see library.py).
 """
 
 import os

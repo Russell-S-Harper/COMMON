@@ -1,6 +1,6 @@
-; Every bank in use: this job and 61 more, from a list, fill the 62 banks
-; for jobs on a 512K X16 (bank 0 is the KERNAL's, and the last holds
-; CMN.MSG). Each of the others adds one to COUNT.
+; Every bank in use: this job and 62 more, from a list, fill the 63 banks
+; for jobs on a 512K X16 (bank 0 is the KERNAL's). Each of the others adds
+; one to COUNT.
 
 ; #JobList parts/many.lst
 
@@ -16,7 +16,7 @@ RCD(T)
 	SET(R9, 2)
 	SYS(SHRGET, R0, R9)
 	POP(R9)
-	SYS(PUTS, VIA2, 'count ')			; #DevExpect count 61.000
+	SYS(PUTS, VIA2, 'count ')			; #DevExpect count 62.000
 	PSH(R0)
 	PSH(R1)
 	SET(R1, VIA2)
