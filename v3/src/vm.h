@@ -54,6 +54,10 @@ struct CMN_VM {
 extern uint8_t cmn_reg[7], cmn_num[3];
 extern const char *cmn_str;
 
+/* The registers of the job whose turn it is: cmn_slice copies them from
+   vm->r for the turn, and back at its end */
+extern int32_t cmn_r[CMN_REGISTERS];
+
 /* Prepare vm from a byte code image of size bytes at the start of a
    block of room bytes, which must outlive the vm. The data cells are
    placed in the block after the image (see CMN_JOB_BYTES). */

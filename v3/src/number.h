@@ -35,6 +35,9 @@ int cmn_mul(int32_t a, int32_t b, int32_t *r);
 int cmn_div(int32_t a, int32_t b, int32_t *r);
 int cmn_mod(int32_t a, int32_t b, int32_t *r);
 
+/* t / 125, for any 16-bit t, without a division */
+uint16_t cmn_per125(uint16_t t);
+
 /* Square root, rounded to nearest */
 int cmn_sqrt(int32_t v, int32_t *r);
 

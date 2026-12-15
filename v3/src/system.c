@@ -76,7 +76,7 @@ static uint16_t small(int32_t r)
 	/* the invalid value is negative too; below 320, r / 8 fits 16 bits */
 	if (r < 0 || r >= 320 * CMN_SCALE)
 		return 0xFFFF;
-	return (uint16_t)((uint16_t)((uint32_t)r >> 3) / 125);
+	return cmn_per125((uint16_t)((uint32_t)r >> 3));
 }
 
 /* t as a number, t * 1000: by 125 in 16 bits then a shift when it fits,
@@ -508,7 +508,7 @@ static const uint16_t limits[] = {320, 240, 256, 16, 2, VOICES, 4, 64, 4};
 
 int cmn_system(CMN_VM *vm, uint8_t op)
 {
-	int32_t *r = vm->r;
+	int32_t *r = cmn_r;
 	const char *k, *p;
 	uint16_t v[5], t;
 	uint32_t f, d;

@@ -15,6 +15,23 @@
 
 HOT_BEGIN
 
+/* t / 125, without a division, which on a 6502 is a slow loop: t / 128,
+   at most 2.4% low, leaves t - 125q = (t & 127) + 3q, and the same step
+   again leaves less than 2 * 125 */
+uint16_t cmn_per125(uint16_t t)
+{
+	uint16_t q, d, r;
+
+	q = t >> 7;
+	r = (uint16_t)((t & 127) + (q << 1) + q);
+	d = r >> 7;
+	q += d;
+	r = (uint16_t)((r & 127) + (d << 1) + d);
+	if (r >= 125)
+		++q;
+	return q;
+}
+
 /* q = n / d and returns n % d, where d < 32768 and n < d * 65536: cc65's
    udiv32by16r16 gives wrong results for larger divisors */
 static uint16_t div16(uint32_t n, uint16_t d, uint16_t *q)
