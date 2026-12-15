@@ -59,6 +59,12 @@ or, for the other demo:
 
 The jobs may be listed in any order, since every run starts with the shared values clear. Load `CMN.PRG` again before each run. The graphics stay on the screen when the demo ends: type `SCREEN 0` to go back to text.
 
+To keep the shared values from the run before instead, put `-R` (resume) before the jobs:
+
+    RUN:REM -R PRIMES.CBC WATCH.CBC
+
+The demos don't need it, since `PRIMES` and `SCALES` share fresh values as soon as they start. It's for programs that carry on where an earlier run left off: a prime search, say, that fetches the last prime it found and goes on from there. The values are kept if golden RAM holds them, and start clear otherwise, as after power on. Golden RAM keeps them through a reset, but any program may have changed them in between, so a program that resumes should check what it fetches.
+
 ## Building it
 
 On Linux, from `v3/`:
