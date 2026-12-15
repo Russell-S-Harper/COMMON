@@ -1,0 +1,5 @@
+; LIB of a name that isn't in the library
+RCD(MAIN)
+	ESC
+END(MAIN)
+LIB(SIN, SINE)			; #CompileError 'SINE' is not in the library

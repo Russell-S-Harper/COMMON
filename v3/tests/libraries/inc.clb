@@ -1,0 +1,6 @@
+; a routine uses INC
+ROUTINE(ONE)
+INC('good.clb')
+RCD(TWICE)
+	RTN
+END(TWICE)

@@ -1,0 +1,5 @@
+; LIB needs at least one name
+RCD(MAIN)
+	ESC
+END(MAIN)
+LIB()				; #CompileError LIB needs the names of library entries

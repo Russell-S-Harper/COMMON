@@ -1,0 +1,5 @@
+; a library with an error: #Library libraries/header.clb
+LIB(TWICE)			; #CompileError only comments may come before the first ROUTINE
+RCD(MAIN)
+	ESC
+END(MAIN)

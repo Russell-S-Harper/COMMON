@@ -1,0 +1,5 @@
+; ROUTINE belongs in a library
+ROUTINE(MINE)			; #CompileError ROUTINE belongs in a library
+RCD(MAIN)
+	ESC
+END(MAIN)

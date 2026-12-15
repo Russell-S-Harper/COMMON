@@ -1,0 +1,5 @@
+; INC of a file that can't be found
+RCD(MAIN)
+	ESC
+END(MAIN)
+INC('nowhere.cas')		; #CompileError cannot find 'nowhere.cas'

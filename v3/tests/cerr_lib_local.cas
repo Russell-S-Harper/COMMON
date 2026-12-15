@@ -1,0 +1,5 @@
+; LIB names global entries: a routine's _ labels are its own
+RCD(MAIN)
+	ESC
+END(MAIN)
+LIB(_SCALE)			; #CompileError LIB needs global names, found '_SCALE'

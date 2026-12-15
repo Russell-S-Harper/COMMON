@@ -1,0 +1,5 @@
+; a library with an error: #Library libraries/again.clb
+LIB(TWICE)			; #CompileError routine 'ONE' is already defined
+RCD(MAIN)
+	ESC
+END(MAIN)

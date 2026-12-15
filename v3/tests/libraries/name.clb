@@ -1,0 +1,5 @@
+; a ROUTINE line without a name
+ROUTINE()
+RCD(TWICE)
+	RTN
+END(TWICE)

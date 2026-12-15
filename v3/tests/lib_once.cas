@@ -1,0 +1,15 @@
+; LIB may name a routine's entries more than once, anywhere, and the
+; routine is still read once; a routine's own LIB brings in what it uses
+RCD(MAIN)
+	LIB(POW)			; which asks for LOG and EXP
+	SET(R0, 2)
+	SET(R1, 0.5)
+	BRS(POW)
+	EXT(S1, 'CON \eD0\n')		; #Expect 1.414
+	SET(R0, 1)
+	BRS(EXP)			; from POW's LIB
+	EXT(S1, 'CON \eD0\n')		; #Expect 2.718
+	ESC
+END(MAIN)
+LIB(EXP)
+LIB(KLOG, EXP)

@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Compile and run every tests/*.cas (or the files given) and check the
+result against directives in the source's comments.
+
+    #Expect text         a line the program must print, in order
+    #ExpectError text    the run must fail (status 2), text in its message
+    #ExpectAbort text    the run must stop with S9 ABORT (status 3), text in
+                         its message
+    #CompileError text   compiling must fail with text in its messages
+    #Input text          a line given to the program's input, in order;
+                         with none, the input is empty
+    #Data text           a line of the data file (S0 DAT), in order; with
+                         none, there is no data file
+    #ExpectLog text      a log entry (S1 LOG) after its timestamp, in order;
+                         with none, there must be no log
+    #Job file.cas        another program to run as a job, in order, a path
+                         relative to tests/
+    #Job @file           a job list given to the interpreter with -j
+                         (relative to tests/); each .cbc it names is
+                         compiled first from its .cas
+    #Library file.clb    the library for LIB (relative to tests/), in place
+                         of lib/common.clb
+
+With neither #ExpectError nor #ExpectAbort, the run must stop normally
+(ESC, status 0). The interpreter is $CMN, by default v2's bin/cmn until
+v3 has its own; the compiler is tools/cas2cbc.
+"""
+
+import os
+import re
+import subprocess
+import sys
+
+TESTS = os.path.dirname(os.path.realpath(__file__))
+V3 = os.path.dirname(TESTS)
+CAS2CBC = os.path.join(V3, 'tools', 'cas2cbc')
+CMN = os.environ.get('CMN', os.path.join(os.path.dirname(V3), 'v2', 'bin', 'cmn'))
+TIMESTAMP = re.compile(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2} ')
+
+
+def directives(text, name, optional=False):
+    """The text of each #name directive, in order; with optional, the
+    directive may have no text."""
+    pattern = re.compile(r'#%s(?: (.*))?$' % name if optional else r'#%s (.*)$' % name)
+    found = []
+    for line in text.split('\n'):
+        match = pattern.search(line)
+        if match:
+            found.append(match.group(1) or '')
+    return found
+
+
+def compile_cas(source, output, library):
+    command = [sys.executable, CAS2CBC, '-o', output]
+    if library:
+        command += ['-L', library]
+    run = subprocess.run(command + [source], capture_output=True, encoding='latin-1')
+    return run.returncode, run.stderr
+
+
+def check(src):
+    """Returns a list of problems; none if the test passed."""
+    with open(src, encoding='latin-1') as f:
+        text = f.read()
+    cbc = src[:-4] + '.cbc'
+    problems = []
+    expect = directives(text, 'Expect')
+    run_error = directives(text, 'ExpectError')
+    run_abort = directives(text, 'ExpectAbort')
+    compile_error = directives(text, 'CompileError')
+    inputs = directives(text, 'Input', optional=True)
+    data = directives(text, 'Data', optional=True)
+    expect_log = directives(text, 'ExpectLog')
+    library = directives(text, 'Library')
+    library = os.path.join(TESTS, library[0]) if library else None
+
+    # further jobs, compiled first
+    jobs = []
+    for job in directives(text, 'Job'):
+        if job.startswith('@'):
+            listing = os.path.join(TESTS, job[1:])
+            jobs += ['-j', listing]
+            with open(listing) as f:
+                cbcs = [line.strip() for line in f if line.strip() and not line.startswith(';')]
+            # job lists name files relative to v3/, as the interpreter runs there
+            cbcs = [os.path.join(V3, c) for c in cbcs]
+        else:
+            cbcs = [os.path.join(TESTS, job[:-4] + '.cbc')]
+            jobs += cbcs
+        for job_cbc in cbcs:
+            status, messages = compile_cas(job_cbc[:-4] + '.cas', job_cbc, library)
+            if status:
+                problems.append(f'compile of {job_cbc[:-4]}.cas failed:\n{messages}')
+
+    status, messages = compile_cas(src, cbc, library)
+    if compile_error:
+        if status == 0:
+            problems.append(f'compiled, expected error: {compile_error[0]}')
+        elif compile_error[0] not in messages:
+            problems.append(f"expected compile error '{compile_error[0]}', got:\n{messages}")
+        return problems
+    if status:
+        return problems + [f'compile failed:\n{messages}']
+    if problems:
+        return problems
+
+    log, dat = cbc + '.log', cbc + '.dat'
+    for f in (log, dat):
+        if os.path.exists(f):
+            os.remove(f)
+    if data:
+        with open(dat, 'w', encoding='latin-1') as f:
+            f.write(''.join(line + '\n' for line in data))
+    stdin = ''.join(line + '\n' for line in inputs)
+    run = subprocess.run([CMN, '-l', log, '-d', dat, cbc] + jobs, input=stdin, cwd=V3,
+                         capture_output=True, encoding='latin-1')
+    actual = run.stdout.rstrip('\n')
+    if os.path.exists(log):
+        with open(log, encoding='latin-1') as f:
+            entries = f.read().rstrip('\n').split('\n')
+        if any(not TIMESTAMP.match(e) for e in entries):
+            problems.append('log entries without a timestamp:\n' + '\n'.join(entries))
+        elif [e.split(' ', 1)[1] for e in entries] != expect_log:
+            problems.append('log differs\n--- expected\n' + '\n'.join(expect_log)
+                            + '\n--- actual\n' + '\n'.join(e.split(' ', 1)[1] for e in entries))
+    elif expect_log:
+        problems.append('no log written')
+    for f in (log, dat, cbc):
+        if os.path.exists(f):
+            os.remove(f)
+
+    if actual != '\n'.join(expect):
+        problems.append('output differs\n--- expected\n' + '\n'.join(expect) + '\n--- actual\n' + actual)
+    errors = run.stderr.rstrip('\n')
+    if run_error:
+        if run.returncode != 2 or run_error[0] not in errors:
+            problems.append(f"expected run error '{run_error[0]}', got status {run.returncode}: {errors}")
+    elif run_abort:
+        if run.returncode != 3 or run_abort[0] not in errors:
+            problems.append(f"expected abort '{run_abort[0]}', got status {run.returncode}: {errors}")
+    elif run.returncode:
+        problems.append(f'run failed with status {run.returncode}: {errors}')
+    return problems
+
+
+def main():
+    sources = sys.argv[1:] or sorted(os.path.join(TESTS, f) for f in os.listdir(TESTS) if f.endswith('.cas'))
+    passed = failed = 0
+    for src in sources:
+        name = os.path.splitext(os.path.basename(src))[0]
+        problems = check(src)
+        if problems:
+            failed += 1
+            print(f'FAIL  {name}')
+            for problem in problems:
+                print('\n'.join('      ' + line for line in problem.split('\n')))
+        else:
+            passed += 1
+            print(f'pass  {name}')
+    print(f'{passed} passed, {failed} failed')
+    return 1 if failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

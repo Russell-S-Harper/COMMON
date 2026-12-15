@@ -1,0 +1,5 @@
+; a library with an error: #Library libraries/inc.clb
+LIB(TWICE)			; #CompileError INC is not allowed in a library routine: use LIB
+RCD(MAIN)
+	ESC
+END(MAIN)
