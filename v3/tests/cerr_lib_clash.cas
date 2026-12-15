@@ -1,9 +1,0 @@
-; a program's global names must not clash with a routine it asks for
-LIB(SIN)
-RCD(MAIN)
-	BRS(SIN)
-	ESC
-END(MAIN)
-RCD(COS)			; #CompileError 'COS' is already defined
-	RTN
-END(COS)

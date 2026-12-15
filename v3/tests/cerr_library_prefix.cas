@@ -1,0 +1,5 @@
+; a library with an error: #Library libraries/prefix.clb
+LIB(CLB_TWICE)			; #CompileError 'TWICE' in routine ONE must start with CLB_
+RCD(MAIN)
+	ESC
+END(MAIN)

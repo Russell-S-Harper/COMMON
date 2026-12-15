@@ -6,15 +6,16 @@ the first ROUTINE there may be only comments and blank lines.
 
     ROUTINE(TRIG)
     ; SIN, COS and TAN, in radians
-            LIB(MULDIV)             ; the routines this one uses
+            LIB(CLB_SCALE)          ; the routines this one uses
     RCD(_TRIG)
-    BGN(SIN)
+    BGN(CLB_SIN)
             ...
 
 A routine is ordinary COMMON assembly: blocks, labels, data and constants.
 Every global name it defines (one not starting with _) is one of its
-entries, and LIB(NAME) in a program or another routine asks for the
-routine that defines NAME. The assembler includes each routine asked for
+entries and must start with CLB_, a prefix that programs may not use, so
+a program's names never clash with the library's. LIB(CLB_NAME) in a
+program or another routine asks for the routine that defines CLB_NAME. The assembler includes each routine asked for
 once, after the program, and then the routines it asks for in turn. Names
 starting with _ stay inside their block, so a routine keeps its internals
 in an anonymous block (RCD(_TRIG)). A global name may be defined by only
@@ -22,6 +23,8 @@ one routine in the library.
 """
 
 import re
+
+PREFIX = 'CLB_'     # every library global starts with it, and no program's
 
 ROUTINE = re.compile(r'ROUTINE\(\s*([A-Za-z][A-Za-z0-9_]*)\s*\)\s*(;.*)?$')
 
@@ -90,7 +93,10 @@ class Library:
             self.errors.extend(scanner.messages)
             asked.extend(scanner.asked)
             for name in sorted(scanner.globals()):
-                if name in self.entries:
+                if not name.startswith(PREFIX):
+                    self.errors.append((routine.path, routine.first_line,
+                                        f"'{name}' in routine {routine.name} must start with {PREFIX}"))
+                elif name in self.entries:
                     self.errors.append((routine.path, routine.first_line,
                                         f"'{name}' is defined by both {self.entries[name].name} and {routine.name}"))
                 else:

@@ -1,7 +1,7 @@
 ; a routine leaves a block open
 ROUTINE(ONE)
 RCD(_ONE)
-BGN(TWICE)
+BGN(CLB_TWICE)
 	RTN
-END(TWICE)
+END(CLB_TWICE)
 ROUTINE(TWO)

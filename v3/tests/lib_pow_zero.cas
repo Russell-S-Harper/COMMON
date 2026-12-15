@@ -2,7 +2,7 @@
 RCD(MAIN)
 	SET(R0, 0)
 	SET(R1, -1)
-	BRS(POW)			; #ExpectError division by zero
+	BRS(CLB_POW)			; #ExpectError division by zero
 	ESC
 END(MAIN)
-LIB(POW)
+LIB(CLB_POW)

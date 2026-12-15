@@ -1,0 +1,5 @@
+; a routine with a global name that doesn't start with CLB_
+ROUTINE(ONE)
+RCD(TWICE)
+	RTN
+END(TWICE)

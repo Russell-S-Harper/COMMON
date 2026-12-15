@@ -1,9 +1,9 @@
 ; The library's math: SIN, COS, TAN, ATN, EXP and LOG, their K forms,
 ; which give the result times 1000, and POW, through LIB. It comes before
 ; the first block, since routines go after the program wherever LIB is,
-; and POW's own LIB(KLOG, EXPK) adds nothing: each routine is read once.
+; and POW's own LIB(CLB_KLOG, CLB_EXPK) adds nothing: each routine is read once.
 ; Expected values are the exact ones rounded to three places.
-LIB(SIN, COS, TAN, KSIN, KCOS, KTAN, ATN, KATN, EXP, KEXP, LOG, KLOG, POW)
+LIB(CLB_SIN, CLB_COS, CLB_TAN, CLB_KSIN, CLB_KCOS, CLB_KTAN, CLB_ATN, CLB_KATN, CLB_EXP, CLB_KEXP, CLB_LOG, CLB_KLOG, CLB_POW)
 RCD(MAIN)
 	SET(R1, 1)			; R1-R9 must be kept
 	SET(R2, 2)
@@ -15,267 +15,267 @@ RCD(MAIN)
 	SET(R8, 8)
 	SET(R9, 9)
 	SET(R0, 0)
-	BRS(SIN)
+	BRS(CLB_SIN)
 	EXT(S1, 'CON \eD0\n')		; #Expect 0.000
 	SET(R0, 0.5)
-	BRS(SIN)
+	BRS(CLB_SIN)
 	EXT(S1, 'CON \eD0\n')		; #Expect 0.479
 	SET(R0, -0.5)
-	BRS(SIN)
+	BRS(CLB_SIN)
 	EXT(S1, 'CON \eD0\n')		; #Expect -0.479
 	SET(R0, 1.571)
-	BRS(SIN)
+	BRS(CLB_SIN)
 	EXT(S1, 'CON \eD0\n')		; #Expect 1.000
 	SET(R0, 3.142)
-	BRS(SIN)
+	BRS(CLB_SIN)
 	EXT(S1, 'CON \eD0\n')		; #Expect 0.000
 	SET(R0, -100)
-	BRS(SIN)
+	BRS(CLB_SIN)
 	EXT(S1, 'CON \eD0\n')		; #Expect 0.506
 	SET(R0, 1000000)
-	BRS(SIN)
+	BRS(CLB_SIN)
 	EXT(S1, 'CON \eD0\n')		; #Expect -0.350
 	SET(R0, -2147483.647)
-	BRS(SIN)
+	BRS(CLB_SIN)
 	EXT(S1, 'CON \eD0\n')		; #Expect 0.761
 	SET(R0, 0)
-	BRS(COS)
+	BRS(CLB_COS)
 	EXT(S1, 'CON \eD0\n')		; #Expect 1.000
 	SET(R0, -1)
-	BRS(COS)
+	BRS(CLB_COS)
 	EXT(S1, 'CON \eD0\n')		; #Expect 0.540
 	SET(R0, 3.142)
-	BRS(COS)
+	BRS(CLB_COS)
 	EXT(S1, 'CON \eD0\n')		; #Expect -1.000
 	SET(R0, 2000)
-	BRS(COS)
+	BRS(CLB_COS)
 	EXT(S1, 'CON \eD0\n')		; #Expect -0.367
 	SET(R0, 123456.789)
-	BRS(COS)
+	BRS(CLB_COS)
 	EXT(S1, 'CON \eD0\n')		; #Expect 0.052
 	SET(R0, 0.785)
-	BRS(TAN)
+	BRS(CLB_TAN)
 	EXT(S1, 'CON \eD0\n')		; #Expect 0.999
 	SET(R0, -1)
-	BRS(TAN)
+	BRS(CLB_TAN)
 	EXT(S1, 'CON \eD0\n')		; #Expect -1.557
 	SET(R0, 1.5)
-	BRS(TAN)
+	BRS(CLB_TAN)
 	EXT(S1, 'CON \eD0\n')		; #Expect 14.101
 	SET(R0, 4)
-	BRS(TAN)
+	BRS(CLB_TAN)
 	EXT(S1, 'CON \eD0\n')		; #Expect 1.158
 	SET(R0, 0)
-	BRS(ATN)
+	BRS(CLB_ATN)
 	EXT(S1, 'CON \eD0\n')		; #Expect 0.000
 	SET(R0, 1)
-	BRS(ATN)
+	BRS(CLB_ATN)
 	EXT(S1, 'CON \eD0\n')		; #Expect 0.785
 	SET(R0, -0.5)
-	BRS(ATN)
+	BRS(CLB_ATN)
 	EXT(S1, 'CON \eD0\n')		; #Expect -0.464
 	SET(R0, 0.414)
-	BRS(ATN)
+	BRS(CLB_ATN)
 	EXT(S1, 'CON \eD0\n')		; #Expect 0.393
 	SET(R0, 3)
-	BRS(ATN)
+	BRS(CLB_ATN)
 	EXT(S1, 'CON \eD0\n')		; #Expect 1.249
 	SET(R0, -1000)
-	BRS(ATN)
+	BRS(CLB_ATN)
 	EXT(S1, 'CON \eD0\n')		; #Expect -1.570
 	SET(R0, 2147483.647)
-	BRS(ATN)
+	BRS(CLB_ATN)
 	EXT(S1, 'CON \eD0\n')		; #Expect 1.571
 	SET(R0, 0)
-	BRS(EXP)
+	BRS(CLB_EXP)
 	EXT(S1, 'CON \eD0\n')		; #Expect 1.000
 	SET(R0, 1)
-	BRS(EXP)
+	BRS(CLB_EXP)
 	EXT(S1, 'CON \eD0\n')		; #Expect 2.718
 	SET(R0, -1)
-	BRS(EXP)
+	BRS(CLB_EXP)
 	EXT(S1, 'CON \eD0\n')		; #Expect 0.368
 	SET(R0, 0.693)
-	BRS(EXP)
+	BRS(CLB_EXP)
 	EXT(S1, 'CON \eD0\n')		; #Expect 2.000
 	SET(R0, 5.5)
-	BRS(EXP)
+	BRS(CLB_EXP)
 	EXT(S1, 'CON \eD0\n')		; #Expect 244.692
 	SET(R0, -7.5)
-	BRS(EXP)
+	BRS(CLB_EXP)
 	EXT(S1, 'CON \eD0\n')		; #Expect 0.001
 	SET(R0, 1)
-	BRS(LOG)
+	BRS(CLB_LOG)
 	EXT(S1, 'CON \eD0\n')		; #Expect 0.000
 	SET(R0, 0.001)
-	BRS(LOG)
+	BRS(CLB_LOG)
 	EXT(S1, 'CON \eD0\n')		; #Expect -6.908
 	SET(R0, 2)
-	BRS(LOG)
+	BRS(CLB_LOG)
 	EXT(S1, 'CON \eD0\n')		; #Expect 0.693
 	SET(R0, 10)
-	BRS(LOG)
+	BRS(CLB_LOG)
 	EXT(S1, 'CON \eD0\n')		; #Expect 2.303
 	SET(R0, 0.5)
-	BRS(LOG)
+	BRS(CLB_LOG)
 	EXT(S1, 'CON \eD0\n')		; #Expect -0.693
 	SET(R0, 3000)
-	BRS(LOG)
+	BRS(CLB_LOG)
 	EXT(S1, 'CON \eD0\n')		; #Expect 8.006
 	SET(R0, 2147483.647)
-	BRS(LOG)
+	BRS(CLB_LOG)
 	EXT(S1, 'CON \eD0\n')		; #Expect 14.580
 	EXT(S1, 'CON \e.0D1 \e.0D2 \e.0D3 \e.0D4 \e.0D5 \e.0D6 \e.0D7 \e.0D8 \e.0D9\n')	; #Expect 1 2 3 4 5 6 7 8 9
 	SET(R0, 12)			; e^12 is 162754.791, to seven digits
-	BRS(EXP)
+	BRS(CLB_EXP)
 	EXT(S1, 'CON \e.0D0\n')		; #Expect 162755
 	SET(R0, 14.58)			; too large: O and invalid
-	BRS(EXP)
+	BRS(CLB_EXP)
 	BRO(_1)
 	EXT(S1, 'CON no O\n')
 _1	EXT(S1, 'CON \eD0\n')		; #Expect ?
 	SET(R0, -8.5)			; too small: U and 0
-	BRS(EXP)
+	BRS(CLB_EXP)
 	BRU(_2)
 	EXT(S1, 'CON no U\n')
 _2	EXT(S1, 'CON \eD0\n')		; #Expect 0.000
 	SET(R0, 0)			; LOG of zero or less: O and invalid
-	BRS(LOG)
+	BRS(CLB_LOG)
 	BRO(_3)
 	EXT(S1, 'CON no O\n')
 _3	EXT(S1, 'CON \eD0\n')		; #Expect ?
 	SET(R0, -1)
-	BRS(LOG)
+	BRS(CLB_LOG)
 	BRO(_4)
 	EXT(S1, 'CON no O\n')
 _4	EXT(S1, 'CON \eD0\n')		; #Expect ?
 	; the K functions: the result times 1000, to six places in all
 	SET(R0, 0.5)
-	BRS(KSIN)
+	BRS(CLB_KSIN)
 	EXT(S1, 'CON \eD0\n')		; #Expect 479.426
 	SET(R0, -2)
-	BRS(KSIN)
+	BRS(CLB_KSIN)
 	EXT(S1, 'CON \eD0\n')		; #Expect -909.297
 	SET(R0, 1)
-	BRS(KCOS)
+	BRS(CLB_KCOS)
 	EXT(S1, 'CON \eD0\n')		; #Expect 540.302
 	SET(R0, 3.142)
-	BRS(KCOS)
+	BRS(CLB_KCOS)
 	EXT(S1, 'CON \eD0\n')		; #Expect -1000.000
 	SET(R0, 0.785)
-	BRS(KTAN)
+	BRS(CLB_KTAN)
 	EXT(S1, 'CON \eD0\n')		; #Expect 999.204
 	SET(R0, 1)
-	BRS(KATN)
+	BRS(CLB_KATN)
 	EXT(S1, 'CON \eD0\n')		; #Expect 785.398
 	SET(R0, -7)
-	BRS(KATN)
+	BRS(CLB_KATN)
 	EXT(S1, 'CON \eD0\n')		; #Expect -1428.899
 	SET(R0, 1)
-	BRS(KEXP)
+	BRS(CLB_KEXP)
 	EXT(S1, 'CON \eD0\n')		; #Expect 2718.282
 	SET(R0, -12)
-	BRS(KEXP)
+	BRS(CLB_KEXP)
 	EXT(S1, 'CON \eD0\n')		; #Expect 0.006
 	SET(R0, 10)
-	BRS(KLOG)
+	BRS(CLB_KLOG)
 	EXT(S1, 'CON \eD0\n')		; #Expect 2302.585
 	SET(R0, 0.25)
-	BRS(KLOG)
+	BRS(CLB_KLOG)
 	EXT(S1, 'CON \eD0\n')		; #Expect -1386.294
 	SET(R0, 50000)
-	BRS(KLOG)
+	BRS(CLB_KLOG)
 	EXT(S1, 'CON \eD0\n')		; #Expect 10819.778
 	SET(R0, 7.5)			; 1808042.414, to seven digits
-	BRS(KEXP)
+	BRS(CLB_KEXP)
 	EXT(S1, 'CON \e.0D0\n')		; #Expect 1808042
 	SET(R0, 1.571)			; tan is -4909.826, past KTAN's 2147: O
-	BRS(KTAN)
+	BRS(CLB_KTAN)
 	BRO(_6)
 	EXT(S1, 'CON no O\n')
 _6	EXT(S1, 'CON \eD0\n')		; #Expect ?
 	SET(R0, 7.673)			; past KEXP's range
-	BRS(KEXP)
+	BRS(CLB_KEXP)
 	BRO(_7)
 	EXT(S1, 'CON no O\n')
 _7	EXT(S1, 'CON \eD0\n')		; #Expect ?
 	SET(R0, 0)
-	BRS(KLOG)
+	BRS(CLB_KLOG)
 	BRO(_8)
 	EXT(S1, 'CON no O\n')
 _8	EXT(S1, 'CON \eD0\n')		; #Expect ?
 	; POW: x in R0, y in R1
 	SET(R0, 2)
 	SET(R1, 21)
-	BRS(POW)
+	BRS(CLB_POW)
 	EXT(S1, 'CON \eD0\n')		; #Expect 2097152.000
 	SET(R0, 7)
 	SET(R1, 7)
-	BRS(POW)
+	BRS(CLB_POW)
 	EXT(S1, 'CON \eD0\n')		; #Expect 823543.000
 	SET(R0, -3)
 	SET(R1, 5)
-	BRS(POW)
+	BRS(CLB_POW)
 	EXT(S1, 'CON \eD0\n')		; #Expect -243.000
 	SET(R0, 0.5)
 	SET(R1, 3)
-	BRS(POW)
+	BRS(CLB_POW)
 	EXT(S1, 'CON \eD0\n')		; #Expect 0.125
 	SET(R0, 1.21)
 	SET(R1, 0.5)
-	BRS(POW)
+	BRS(CLB_POW)
 	EXT(S1, 'CON \eD0\n')		; #Expect 1.100
 	SET(R0, 9)
 	SET(R1, -0.5)
-	BRS(POW)
+	BRS(CLB_POW)
 	EXT(S1, 'CON \eD0\n')		; #Expect 0.333
 	SET(R0, 2)
 	SET(R1, -11)
-	BRS(POW)
+	BRS(CLB_POW)
 	EXT(S1, 'CON \eD0\n')		; #Expect 0.000
 	SET(R0, 2.5)
 	SET(R1, -2)
-	BRS(POW)
+	BRS(CLB_POW)
 	EXT(S1, 'CON \eD0\n')		; #Expect 0.160
 	SET(R0, 4)
 	SET(R1, 1.5)
-	BRS(POW)
+	BRS(CLB_POW)
 	EXT(S1, 'CON \eD0\n')		; #Expect 8.000
 	SET(R0, 0)
 	SET(R1, 0)
-	BRS(POW)
+	BRS(CLB_POW)
 	EXT(S1, 'CON \eD0\n')		; #Expect 1.000
 	SET(R0, -2)
 	SET(R1, 0)
-	BRS(POW)
+	BRS(CLB_POW)
 	EXT(S1, 'CON \eD0\n')		; #Expect 1.000
 	EXT(S1, 'CON \e.0D1\n')		; R1 is kept, y from above: #Expect 0
 	SET(R0, 2)			; 2147483.648 is too large: O
 	SET(R1, 31)
-	BRS(POW)
+	BRS(CLB_POW)
 	BRO(_9)
 	EXT(S1, 'CON no O\n')
 _9	EXT(S1, 'CON \eD0\n')		; #Expect ?
 	SET(R0, 1.5)			; too large by EXP and LOG: O
 	SET(R1, 100)
-	BRS(POW)
+	BRS(CLB_POW)
 	BRO(_10)
 	EXT(S1, 'CON no O\n')
 _10	EXT(S1, 'CON \eD0\n')		; #Expect ?
 	SET(R0, 1.5)			; too small: U and 0
 	SET(R1, -100)
-	BRS(POW)
+	BRS(CLB_POW)
 	BRU(_11)
 	EXT(S1, 'CON no U\n')
 _11	EXT(S1, 'CON \eD0\n')		; #Expect 0.000
 	SET(R0, -8)			; a negative x needs a whole y: O
 	SET(R1, 0.5)
-	BRS(POW)
+	BRS(CLB_POW)
 	BRO(_12)
 	EXT(S1, 'CON no O\n')
 _12	EXT(S1, 'CON \eD0\n')		; #Expect ?
 	SET(R0, 1)			; a result clears O
-	BRS(LOG)
+	BRS(CLB_LOG)
 	BRO(_5)
 	EXT(S1, 'CON ok\n')		; #Expect ok
 _5	ESC

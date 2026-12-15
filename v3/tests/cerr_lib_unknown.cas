@@ -2,4 +2,4 @@
 RCD(MAIN)
 	ESC
 END(MAIN)
-LIB(SIN, SINE)			; #CompileError 'SINE' is not in the library
+LIB(CLB_SIN, CLB_SINE)			; #CompileError 'CLB_SINE' is not in the library

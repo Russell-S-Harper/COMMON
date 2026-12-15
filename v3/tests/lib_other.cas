@@ -1,8 +1,8 @@
 ; another library, in place of lib/common.clb: #Library libraries/good.clb
-LIB(TRIPLE)
+LIB(CLB_TRIPLE)
 RCD(MAIN)
 	SET(R0, 2.5)
-	BRS(TRIPLE)
+	BRS(CLB_TRIPLE)
 	EXT(S1, 'CON \eD0\n')		; #Expect 7.500
 	ESC
 END(MAIN)

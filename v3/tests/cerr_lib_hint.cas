@@ -1,5 +1,5 @@
 ; a library entry used without LIB
 RCD(MAIN)
-	BRS(SIN)			; #CompileError 'SIN' is not defined; it is in the library: add LIB(SIN)
+	BRS(CLB_SIN)			; #CompileError 'CLB_SIN' is not defined; it is in the library: add LIB(CLB_SIN)
 	ESC
 END(MAIN)

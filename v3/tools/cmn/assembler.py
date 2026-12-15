@@ -10,7 +10,7 @@ import sys
 
 from . import bytecode as bc
 from . import number
-from .library import Library
+from .library import Library, PREFIX
 
 
 CODE, DATA, RESERVED, STRING, CONST = range(5)
@@ -151,6 +151,9 @@ class Assembler:
 
     def define(self, name, kind, value):
         if self.pass_no == 2:
+            return
+        if name.startswith(PREFIX) and not self.routine:
+            self.error(f"'{name}' starts with {PREFIX}, which only the library may use")
             return
         key = (self.current_scope() if name.startswith('_') else 0, name)
         if key in self.labels:

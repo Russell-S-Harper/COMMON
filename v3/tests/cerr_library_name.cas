@@ -1,5 +1,5 @@
 ; a library with an error: #Library libraries/name.clb
-LIB(TWICE)			; #CompileError expected ROUTINE(NAME)
+LIB(CLB_TWICE)			; #CompileError expected ROUTINE(NAME)
 RCD(MAIN)
 	ESC
 END(MAIN)
