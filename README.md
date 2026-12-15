@@ -23,12 +23,14 @@ COMMON v3 is the current version, running on the [Commander X16](https://www.com
 
 ## Try it
 
-The demo runs two BASIC programs at once: one finds the primes up to 200, and the other reports on its progress while it runs. In `v3/`, `make cx16 demo` builds `bin/CMN.PRG`, `bin/PRIMES.CBC` and `bin/WATCH.CBC`. Copy them to the SD card, then:
+The demo runs two BASIC programs at once: one finds the primes up to 200, and the other reports on its progress while it runs. Copy `CMN.PRG`, `PRIMES.CBC` and `WATCH.CBC` from the [latest release](https://github.com/Russell-S-Harper/COMMON/releases) to the SD card (or build them in `v3/` with `make cx16 demo`), then:
 
     LOAD "CMN.PRG"
     RUN:REM PRIMES.CBC WATCH.CBC
 
-It takes about 10 seconds. See [`v3/demo/`](v3/demo/README.md) for what you’ll see, another demo with sound and graphics, and how they work, and [`v3/README.md`](v3/README.md) for the language, the library, the BASIC translator and building from source.
+It takes about 10 seconds. The jobs may be listed in any order: every run starts with the shared values clear. To keep the values an earlier run left instead, for a program that carries on where it left off, put `-R` (resume) before the jobs, as in `RUN:REM -R PRIMES.CBC WATCH.CBC`.
+
+See [`v3/demo/`](v3/demo/README.md) for what you’ll see, another demo with sound and graphics, and how they work, and [`v3/README.md`](v3/README.md) for the language, the library, the BASIC translator and building from source.
 
 So far it has been tested in the X16 emulator. Reports from real hardware are welcome!
 
