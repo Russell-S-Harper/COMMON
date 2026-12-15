@@ -1,0 +1,8 @@
+RCD(T)
+	LDD(R0, BUF + 2)	; #CompileError data index 3 is out of range
+	ESC
+END(T)
+RDT(_)
+	DEF(A, 1)
+BUF	RES(2)
+END(_)

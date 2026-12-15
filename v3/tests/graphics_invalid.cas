@@ -1,0 +1,9 @@
+; the invalid value, after an overflow, is out of range
+RCD(T)
+	SET(R0, 1)
+	SYS(SCREEN, R0)
+	SET(R1, 2000000)
+	MUL(R1, R1, R1)
+	SET(R2, 0)
+	SYS(PSET, R1, R2, R2)	; #ExpectError argument out of range
+END(T)

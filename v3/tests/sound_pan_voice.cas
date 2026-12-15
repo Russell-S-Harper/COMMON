@@ -1,0 +1,5 @@
+RCD(T)
+	SET(R1, 16)
+	SET(R2, 3)
+	SYS(PAN, R1, R2)	; #ExpectError argument out of range
+END(T)

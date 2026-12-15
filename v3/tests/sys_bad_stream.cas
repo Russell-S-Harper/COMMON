@@ -1,0 +1,6 @@
+; Only CON, DAT and VIA2 can be read
+RCD(T)
+	SET(R1, LOG)
+	SYS(GET, R0, R1)	; #ExpectError stream not usable here
+	ESC
+END(T)

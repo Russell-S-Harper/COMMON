@@ -1,0 +1,16 @@
+RCD(T)
+	LIB(CLB_GETN)
+	PSH(R0)	; #ExpectError device not available
+	PSH(R1)
+	SET(R0, 2)
+	SET(R1, VIA2)
+	BRS(CLB_GETN)
+	POP(R1)
+	POP(R0)
+	BRO(_V3_1)
+	BRU(_V3_1)
+	LDD(R0, CLB_IN_0)
+	LDD(R1, CLB_IN_1)
+_V3_1
+	ESC
+END(T)

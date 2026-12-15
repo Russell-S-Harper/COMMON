@@ -1,0 +1,6 @@
+; A job for tests/jobs_slice.cas
+
+RCD(T)
+	SYS(PUTS, CON, 'B hello\n')
+	ESC
+END(T)

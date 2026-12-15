@@ -1,0 +1,19 @@
+; A job for tests/jobs.cas
+
+RCD(T)
+	LIB(CLB_PUTD)
+	SET(R0, 3)
+_1	SYS(PUTS, CON, 'part ')
+	PSH(R0)
+	PSH(R1)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, '\n')
+	SYS(YIELD)
+	DCR(R0)
+	TST(R0)
+	BRP(_1)
+	ESC
+END(T)

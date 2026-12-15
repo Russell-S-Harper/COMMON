@@ -1,0 +1,3 @@
+RCD(T)
+	POP(R0)				; #ExpectError register stack underflow
+END(T)

@@ -1,7 +1,7 @@
 """The byte code format: instruction encodings, the .cbc header and job limits.
 
-This mirrors v2's src/opcodes.h, which the C interpreter shares; change
-both together.
+src/opcodes.h holds the same for the C interpreter; change both together.
+The system operations SYS calls are in system.py.
 
     SET r v     1r dd cc bb aa   Rr <- aabbccdd
     LDD r i     2r ii ii         Rr <- D[i]
@@ -17,7 +17,7 @@ both together.
     MUL r p q   cr pq            Rr <- Rp * Rq
     DIV r p q   dr pq            Rr <- Rp / Rq
     MOD r p q   er pq            Rr <- Rp % Rq
-    EXT z s     fz ss ss         call system function z with string s
+    SYS op ...  f0 oo ...        system operation oo, its operands following
     ESC         00               stop
     RTN         01               return from subroutine
     BRS..BRU    02-0b oo oo      branches, relative to the next instruction
@@ -33,9 +33,10 @@ string pool, every string NUL terminated.
 """
 
 # Instruction forms: how the operands are encoded
-NONE, BRANCH, PQ, SET, RD, R, RPQ, EXT = range(8)
+NONE, BRANCH, PQ, SET, RD, R, RPQ, SYS = range(8)
 
-ARGUMENTS = {NONE: 0, BRANCH: 1, PQ: 2, SET: 2, RD: 2, R: 1, RPQ: 3, EXT: 2}
+# operands each form takes; SYS's depend on the operation
+ARGUMENTS = {NONE: 0, BRANCH: 1, PQ: 2, SET: 2, RD: 2, R: 1, RPQ: 3}
 
 MNEMONICS = {
     'ESC': (0x00, NONE), 'RTN': (0x01, NONE),
@@ -49,23 +50,14 @@ MNEMONICS = {
     'INR': (0x70, R), 'DCR': (0x80, R), 'TST': (0x90, R),
     'ADD': (0xa0, RPQ), 'SUB': (0xb0, RPQ), 'MUL': (0xc0, RPQ),
     'DIV': (0xd0, RPQ), 'MOD': (0xe0, RPQ),
-    'EXT': (0xf0, EXT),
+    'SYS': (0xf0, SYS),
 }
 
 REGISTERS = 10
 
-# System function slots S0-S15. Slots without a function are None; a
-# function may give a checker, called with the string, that returns an
-# error message or None. S10-S15 are kept in reserve.
-FUNCTIONS = 16
-SYSTEM = {0: 'input', 1: 'output', 2: 'math', 3: 'data', 4: 'graphics',
-          5: 'sound', 9: 'control'}
-
-ESCAPE = 0x1b       # introduces a register reference in a function's string
-
 HEADER = 16
 MAGIC = b'CMN'
-VERSION = 0x02
+VERSION = 0x03
 
 MAX_SIZE = 0xFFFF   # code, cells and string pool are each addressed in 16 bits
 

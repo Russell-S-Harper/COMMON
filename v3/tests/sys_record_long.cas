@@ -1,0 +1,10 @@
+; A log entry holds at most 128 bytes: 16 of 8 bytes fit, one more doesn't
+RCD(T)
+	SET(R0, 17)
+_1	SYS(PUTS, LOG, '12345678')	; #ExpectError record too long
+	DCR(R0)
+	TST(R0)
+	BRP(_1)
+	SYS(END, LOG)
+	ESC
+END(T)

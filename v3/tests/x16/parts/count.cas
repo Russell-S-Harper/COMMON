@@ -1,0 +1,15 @@
+; A job for tests/x16/many.cmn: add one to COUNT
+
+RCD(T)
+	SET(R0, 0)
+	PSH(R9)
+	SET(R9, 2)
+	SYS(SHRGET, R0, R9)
+	POP(R9)
+	INR(R0)
+	PSH(R9)
+	SET(R9, 2)
+	SYS(SHRPUT, R9, R0)
+	POP(R9)
+	ESC
+END(T)

@@ -1,10 +1,23 @@
 ; INC reads a file in place, relative to the including file, and only once
 RCD(MAIN)
+	LIB(CLB_PUTD)
 	SET(R0, 2)
 	BRS(TWICE)
-	EXT(S1, 'CON \eD0\n')		; #Expect 4.000
+	PSH(R0)		; #Expect 4.000
+	PSH(R1)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, '\n')
 	LDD(R0, SEVEN)
-	EXT(S1, 'CON \eD0\n')		; #Expect 7.000
+	PSH(R0)		; #Expect 7.000
+	PSH(R1)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, '\n')
 	ESC
 END(MAIN)
 INC('parts/twice.cas')

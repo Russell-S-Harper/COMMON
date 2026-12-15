@@ -1,0 +1,5 @@
+RCD(T)
+	SET(R1, 0)
+	SET(R2, 64)
+	SYS(TONE, R1, R1, R2)	; #ExpectError argument out of range
+END(T)

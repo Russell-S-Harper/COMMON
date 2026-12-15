@@ -1,0 +1,4 @@
+RCD(T)
+	SET(R0, 2)
+	SYS(SCREEN, R0)	; #ExpectError argument out of range
+END(T)

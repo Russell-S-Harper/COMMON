@@ -1,0 +1,8 @@
+; a negative coordinate is out of range, even one that int() would make 0
+RCD(T)
+	SET(R0, 1)
+	SYS(SCREEN, R0)
+	SET(R1, -0.5)
+	SET(R2, 0)
+	SYS(LINE, R1, R2, R2, R2, R2)	; #ExpectError argument out of range
+END(T)

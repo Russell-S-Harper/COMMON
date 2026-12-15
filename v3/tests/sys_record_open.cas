@@ -1,0 +1,6 @@
+; A log entry must be ended before the job writes to another stream
+RCD(T)
+	SYS(PUTS, LOG, 'half an entry')
+	SYS(PUTS, CON, 'x')		; #ExpectError another stream's record is not ended
+	ESC
+END(T)

@@ -1,0 +1,30 @@
+; COPY, FILL and SUM keep the flags; a negative count is an error
+RCD(T)
+	LIB(CLB_COPY, CLB_SUM, CLB_PUTD)
+	SET(R0, A)
+	SET(R1, B)
+	SET(R2, 3)
+	SET(R3, 2000000)
+	ADD(R3, R3, R3)			; O
+	BRS(CLB_COPY)
+	BRO(_1)
+	SYS(PUTS, CON, 'no ')
+_1	SYS(PUTS, CON, 'O ')
+	SET(R1, A)
+	BRS(CLB_SUM)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	SYS(PUTS, CON, '\n')		; #Expect O 6.000
+	SET(R1, A)
+	SET(R2, -1)
+	BRS(CLB_SUM)			; #ExpectError data index out of range
+	ESC
+END(T)
+RDT(D)
+	DEF(A, 9)
+	DEF(A_1, 9)
+	DEF(A_2, 9)
+	DEF(B, 1)
+	DEF(B_1, 2)
+	DEF(B_2, 3)
+END(D)

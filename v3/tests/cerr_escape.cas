@@ -1,0 +1,3 @@
+RCD(T)
+	SYS(PUTS, CON, 'value \e0')		; #CompileError unknown escape '\e'
+END(T)

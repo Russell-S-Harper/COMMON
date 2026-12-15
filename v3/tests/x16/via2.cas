@@ -1,0 +1,92 @@
+; S0 and S1 DEV VIA2 on the Commander X16, run with tests/x16/run.py.
+; The runner plays the host: each DevExpect directive is a message the
+; X16 sends and each DevSend a line the host sends back, in source order.
+
+RCD(T)
+	LIB(CLB_PUTDF, CLB_GETN, CLB_PUTD, CLB_PUTC)
+
+	SET(R0, 1234.5)
+	SYS(PUTS, VIA2, 'hello ')		; #DevExpect hello 1,234.50
+	PSH(R0)
+	PSH(R1)
+	PSH(R2)
+	PSH(R3)
+	PSH(R4)
+	SET(R1, VIA2)
+	SET(R2, 2)
+	SET(R3, 0)
+	SET(R4, 1)
+	BRS(CLB_PUTDF)
+	POP(R4)
+	POP(R3)
+	POP(R2)
+	POP(R1)
+	POP(R0)
+	SYS(END, VIA2)
+
+	; S0 DEV does not wait: U stays set until a whole line has arrived,
+	; and the host waits before it replies, so this polls more than once
+	SET(R9, 0)
+_1	INR(R9)
+	PSH(R0)			; #DevPause 0.5
+	PSH(R1)
+	SET(R0, 2)
+	SET(R1, VIA2)
+	BRS(CLB_GETN)
+	POP(R1)
+	POP(R0)
+	BRO(_V3_1)
+	BRU(_V3_1)
+	LDD(R1, CLB_IN_0)
+	LDD(R2, CLB_IN_1)
+_V3_1
+	BRU(_1)						; #DevSend 2.5, 2.25
+	BRO(_2)
+	ADD(R3, R1, R2)
+	SYS(PUTS, VIA2, 'sum ')			; #DevExpect sum 4.750
+	PSH(R0)
+	PSH(R1)
+	CPR(R0, R3)
+	SET(R1, VIA2)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(END, VIA2)
+	DCR(R9)
+	TST(R9)
+	BRZ(_2)
+
+	SET(R4, $E9)
+	SYS(PUTS, VIA2, 'caf')			; #DevExpect café
+	PSH(R0)
+	PSH(R1)
+	CPR(R0, R4)
+	SET(R1, VIA2)
+	BRS(CLB_PUTC)
+	POP(R1)
+	POP(R0)
+	SYS(END, VIA2)
+
+	; a line that is not two numbers sets O
+_3	PSH(R0)			; #DevSend 1 2 3
+	PSH(R1)
+	SET(R0, 2)
+	SET(R1, VIA2)
+	BRS(CLB_GETN)
+	POP(R1)
+	POP(R0)
+	BRO(_V3_2)
+	BRU(_V3_2)
+	LDD(R1, CLB_IN_0)
+	LDD(R2, CLB_IN_1)
+_V3_2
+	BRU(_3)
+	BRO(_4)
+_2	SYS(PUTS, VIA2, 'fail')
+	SYS(END, VIA2)
+	ESC
+_4	SYS(PUTS, VIA2, 'done')			; #DevExpect done
+	SYS(END, VIA2)
+	ESC
+
+END(T)

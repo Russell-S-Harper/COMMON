@@ -1,0 +1,4 @@
+RCD(T)
+	SET(R0, 0)
+	SYS(PSET, R0, R0, R0)	; #ExpectError graphics screen not on
+END(T)

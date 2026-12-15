@@ -1,0 +1,13 @@
+; TST of the invalid value sets none of Z, P and N, so none of BRZ, BRP and
+; BRN is taken; CMR of it is still an error
+RCD(T)
+	SET(R0, 2000000)
+	ADD(R0, R0, R0)
+	TST(R0)
+	BRZ(_1)
+	BRP(_1)
+	BRN(_1)
+	SYS(PUTS, CON, 'none\n')	; #Expect none
+	CMR(R0, R0)			; #ExpectError invalid operand (after overflow)
+_1	ESC
+END(T)

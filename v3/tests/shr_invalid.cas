@@ -1,0 +1,8 @@
+; The invalid value can't be shared: it marks a slot that is unset
+RCD(T)
+	SET(R0, 2000000)
+	ADD(R0, R0, R0)
+	SET(R1, 0)
+	SYS(SHRPUT, R1, R0)	; #ExpectError invalid operand (after overflow)
+	ESC
+END(T)

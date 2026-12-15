@@ -1,0 +1,15 @@
+RCD(T)
+	LIB(CLB_GETN)
+	PSH(R0)		; #ExpectError cannot open data file
+	PSH(R1)
+	SET(R0, 1)
+	SET(R1, DAT)
+	BRS(CLB_GETN)
+	POP(R1)
+	POP(R0)
+	BRO(_V3_1)
+	BRU(_V3_1)
+	LDD(R0, CLB_IN_0)
+_V3_1
+	ESC
+END(T)

@@ -1,0 +1,16 @@
+; GET reads bytes; the line ends CR, LF and CR LF all read as one LF, and U
+; is set at the end of the input
+; #Input ab
+RCD(T)
+	LIB(CLB_PUTD)
+	SET(R1, CON)
+	SET(R2, 0)			; bytes read
+_1	SYS(GET, R0, R1)
+	BRU(_2)
+	BRS(CLB_PUTD)
+	SYS(PUTS, CON, ' ')
+	INR(R2)
+	BRI(_1)
+_2	SYS(PUTS, CON, '\n')		; #Expect 97.000 98.000 10.000 
+	ESC
+END(T)

@@ -1,0 +1,21 @@
+; Jobs take turns; S9 YIELD ends a turn early
+
+; #Job parts/turns.cas
+
+RCD(T)
+	LIB(CLB_PUTD)
+	SET(R0, 3)
+_1	SYS(PUTS, CON, 'main ')			; #Expect main 3.000
+	PSH(R0)
+	PSH(R1)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, '\n')
+	SYS(YIELD)				; #Expect part 3.000
+	DCR(R0)						; #Expect main 2.000
+	TST(R0)
+	BRP(_1)						; #Expect part 2.000
+	ESC						; #Expect main 1.000
+END(T)							; #Expect part 1.000

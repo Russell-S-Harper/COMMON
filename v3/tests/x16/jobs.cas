@@ -1,0 +1,50 @@
+; Two jobs on the Commander X16, each in its own bank of extended memory.
+; Each keeps its own data cells; the second job's result reaches this one
+; through SHR, and the console works while a job's bank is selected.
+
+; #Job parts/job_worker.cas
+
+RCD(T)
+	LIB(CLB_PUTD)
+	SYS(PUTS, VIA2, 'main start')			; #DevExpect main start
+	SYS(END, VIA2)
+	SET(R0, 222)
+	SVD(R0, CELL)
+
+_1	PSH(R9)
+	SET(R9, 4)
+	PSH(R0)
+	SYS(SHRGET, R0, R9)
+	POP(R0)
+	POP(R9)
+	BRU(_2)
+	PSH(R9)
+	SET(R9, 3)
+	SYS(SHRGET, R1, R9)
+	POP(R9)
+	LDD(R2, CELL)
+	SYS(PUTS, VIA2, 'main got ')	; #DevExpect worker cell 111.000
+	PSH(R0)
+	PSH(R1)
+	CPR(R0, R1)
+	SET(R1, VIA2)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, VIA2, ', cell ')
+	PSH(R0)
+	PSH(R1)
+	CPR(R0, R2)
+	SET(R1, VIA2)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(END, VIA2)
+	ESC						; #DevExpect main got 42.000, cell 222.000
+_2	SYS(YIELD)
+	BRS(_1)
+END(T)
+
+RDT(D)
+CELL	RES(1)
+END(D)

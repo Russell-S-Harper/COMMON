@@ -1,0 +1,18 @@
+; S4 SCREEN 0 goes back to the text screen: the bitmap, filled with white,
+; is no longer shown, and the screen is the console's again
+
+RCD(T)
+	SET(R0, 1)
+	SYS(SCREEN, R0)
+	SET(R0, 0)
+	SET(R1, 319)
+	SET(R2, 239)
+	SET(R3, 1)				; white, in the default palette
+	SYS(RECT, R0, R0, R1, R2, R3)
+	SET(R0, 0)
+	SYS(SCREEN, R0)
+	SYS(PUTS, VIA2, 'off')			; #DevExpect off
+	SYS(END, VIA2)
+	ESC
+END(T)
+; #Pixel 300 200 00A		the console's blue, not the white bitmap

@@ -1,0 +1,96 @@
+; Ported from v1/common/appl.src, with output added so the results can be checked.
+
+RCD(DEMO)
+	LIB(CLB_PUTD)
+
+	SET(R0, 9.4662)
+	SET(R1, SQRT2)
+	LDI(R7, R1)
+	MUL(R7, R7, R7)
+	SYS(PUTS, CON, 'SQRT2 squared ')		; #Expect SQRT2 squared 1.999
+	PSH(R0)
+	PSH(R1)
+	CPR(R0, R7)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, '\n')
+	PSH(R0)
+	BRS(FACTORIAL)
+	POP(R4)
+	SYS(PUTS, CON, 'factorial ')		; #Expect factorial 362880.000
+	PSH(R0)
+	PSH(R1)
+	CPR(R0, R4)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, '\n')
+	SET(R5, E)
+	LDI(R6, R5)
+	SET(R1, ZER)
+	INR(R1)
+	SVI(R1, R6)
+	LDI(R0, R1)
+	SYS(PUTS, CON, 'E via cell ')	; #Expect E via cell 4.000: 2.718
+	PSH(R0)
+	PSH(R1)
+	CPR(R0, R1)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, ': ')
+	PSH(R0)
+	PSH(R1)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, '\n')
+	LDD(R2, PI)
+	SVD(R2, ZER)
+	LDD(R3, ZER)
+	SYS(PUTS, CON, 'PI ')			; #Expect PI 3.142
+	PSH(R0)
+	PSH(R1)
+	CPR(R0, R3)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, '\n')
+	ESC
+
+; factorial of the integer part of the number on the stack
+BGN(FACTORIAL)
+
+	POP(R1)
+	SET(R2, 1)
+	MOD(R3, R1, R2)
+	SUB(R1, R1, R3)
+_1	TST(R1)
+	BRZ(_2)
+	MUL(R2, R2, R1)
+	DCR(R1)
+	BRI(_1)
+_2	PSH(R2)
+	RTN
+
+END(FACTORIAL)
+
+END(DEMO)
+
+RDT(_)
+
+	; preset constants
+	DEF(PI, 3.14159)
+	DEF(E, 2.71828)
+	DEF(SQRT2, 1.41421)
+
+	; working space
+ZER	RES(2)
+
+END(_)

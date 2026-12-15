@@ -1,0 +1,263 @@
+; S0 input: one line per call, numbers separated by spaces, tabs or commas.
+; O is set if the line does not hold exactly one valid number per reference,
+; U at end of input; registers change only on success.
+
+RCD(INPUT)
+	LIB(CLB_GETN, CLB_PUTD)
+
+	SYS(PUTS, CON, 'Two numbers? ')
+	PSH(R0)
+	PSH(R1)
+	SET(R0, 2)
+	SET(R1, CON)
+	BRS(CLB_GETN)
+	POP(R1)
+	POP(R0)
+	BRO(_V3_1)
+	BRU(_V3_1)
+	LDD(R0, CLB_IN_0)
+	LDD(R1, CLB_IN_1)
+_V3_1
+	BRS(CHECK)
+	PSH(R0)
+	PSH(R1)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, ' ')
+	PSH(R0)
+	PSH(R1)
+	CPR(R0, R1)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, '\n')
+	; #Input 12.5, -3
+	; #Expect Two numbers? ok
+	; #Expect 12.500 -3.000
+
+	PSH(R0)
+	PSH(R1)
+	SET(R0, 3)
+	SET(R1, CON)
+	BRS(CLB_GETN)
+	POP(R1)
+	POP(R0)
+	BRO(_V3_2)
+	BRU(_V3_2)
+	LDD(R0, CLB_IN_0)
+	LDD(R1, CLB_IN_1)
+	LDD(R2, CLB_IN_2)
+_V3_2
+	BRS(CHECK)
+	PSH(R0)
+	PSH(R1)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, ' ')
+	PSH(R0)
+	PSH(R1)
+	CPR(R0, R1)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, ' ')
+	PSH(R0)
+	PSH(R1)
+	CPR(R0, R2)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, '\n')
+	; #Input   16  3	7 
+	; #Expect ok
+	; #Expect 16.000 3.000 7.000
+
+	PSH(R0)
+	PSH(R1)
+	SET(R0, 2)
+	SET(R1, CON)
+	BRS(CLB_GETN)
+	POP(R1)
+	POP(R0)
+	BRO(_V3_3)
+	BRU(_V3_3)
+	LDD(R0, CLB_IN_0)
+	LDD(R1, CLB_IN_1)
+_V3_3
+	BRS(CHECK)
+	PSH(R0)
+	PSH(R1)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, ' ')
+	PSH(R0)
+	PSH(R1)
+	CPR(R0, R1)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, '\n')
+	; #Input abc
+	; #Expect invalid
+	; #Expect 16.000 3.000
+
+	PSH(R0)
+	PSH(R1)
+	SET(R0, 2)
+	SET(R1, CON)
+	BRS(CLB_GETN)
+	POP(R1)
+	POP(R0)
+	BRO(_V3_4)
+	BRU(_V3_4)
+	LDD(R0, CLB_IN_0)
+	LDD(R1, CLB_IN_1)
+_V3_4
+	BRS(CHECK)
+	; #Input 1 2 3
+	; #Expect invalid
+
+	PSH(R0)
+	PSH(R1)
+	SET(R0, 2)
+	SET(R1, CON)
+	BRS(CLB_GETN)
+	POP(R1)
+	POP(R0)
+	BRO(_V3_5)
+	BRU(_V3_5)
+	LDD(R0, CLB_IN_0)
+	LDD(R1, CLB_IN_1)
+_V3_5
+	BRS(CHECK)
+	; #Input 1
+	; #Expect invalid
+
+	PSH(R0)
+	PSH(R1)
+	SET(R0, 1)
+	SET(R1, CON)
+	BRS(CLB_GETN)
+	POP(R1)
+	POP(R0)
+	BRO(_V3_6)
+	BRU(_V3_6)
+	LDD(R0, CLB_IN_0)
+_V3_6
+	BRS(CHECK)
+	; #Input 12abc
+	; #Expect invalid
+
+	PSH(R0)
+	PSH(R1)
+	SET(R0, 1)
+	SET(R1, CON)
+	BRS(CLB_GETN)
+	POP(R1)
+	POP(R0)
+	BRO(_V3_7)
+	BRU(_V3_7)
+	LDD(R0, CLB_IN_0)
+_V3_7
+	BRS(CHECK)
+	; #Input 2147483.648
+	; #Expect invalid
+
+	PSH(R0)
+	PSH(R1)
+	SET(R0, 1)
+	SET(R1, CON)
+	BRS(CLB_GETN)
+	POP(R1)
+	POP(R0)
+	BRO(_V3_8)
+	BRU(_V3_8)
+	LDD(R0, CLB_IN_0)
+_V3_8
+	BRS(CHECK)
+	; #Input
+	; #Expect invalid
+
+	PSH(R0)
+	PSH(R1)
+	SET(R0, 1)
+	SET(R1, CON)
+	BRS(CLB_GETN)
+	POP(R1)
+	POP(R0)
+	BRO(_V3_9)
+	BRU(_V3_9)
+	LDD(R0, CLB_IN_0)
+_V3_9
+	BRS(CHECK)
+	; #Input 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+	; #Expect invalid
+
+	PSH(R0)
+	PSH(R1)
+	SET(R0, 1)
+	SET(R1, CON)
+	BRS(CLB_GETN)
+	POP(R1)
+	POP(R0)
+	BRO(_V3_10)
+	BRU(_V3_10)
+	LDD(R0, CLB_IN_0)
+_V3_10
+	BRS(CHECK)
+	PSH(R0)
+	PSH(R1)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, '\n')
+	; #Input 7
+	; #Expect ok
+	; #Expect 7.000
+
+	PSH(R0)
+	PSH(R1)
+	SET(R0, 1)
+	SET(R1, CON)
+	BRS(CLB_GETN)
+	POP(R1)
+	POP(R0)
+	BRO(_V3_11)
+	BRU(_V3_11)
+	LDD(R0, CLB_IN_0)
+_V3_11
+	BRS(CHECK)
+	PSH(R0)
+	PSH(R1)
+	SET(R1, CON)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(PUTS, CON, '\n')
+	; #Expect end
+	; #Expect 7.000
+	ESC
+
+BGN(CHECK)
+	BRO(_1)
+	BRU(_2)
+	SYS(PUTS, CON, 'ok\n')
+	RTN
+_1	SYS(PUTS, CON, 'invalid\n')
+	RTN
+_2	SYS(PUTS, CON, 'end\n')
+	RTN
+END(CHECK)
+
+END(INPUT)

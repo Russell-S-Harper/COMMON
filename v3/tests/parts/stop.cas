@@ -1,0 +1,6 @@
+; A job for tests/abort_job.cas
+
+RCD(T)
+	SYS(PUTS, ERR, 'stopped here')
+	SYS(ABORT)
+END(T)

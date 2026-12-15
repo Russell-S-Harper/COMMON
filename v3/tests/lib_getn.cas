@@ -1,0 +1,35 @@
+; Reading numbers with the library: a line must hold exactly the numbers
+; asked for, else O; U at the end of the input
+; #Input 1.5, -2 .25
+; #Input 1 2
+; #Input 7. +8.0004 -0.0005
+; #Input x 1 2
+RCD(T)
+	LIB(CLB_GETN, CLB_PUTD)
+	SET(R0, 3)
+	SET(R1, CON)
+_1	BRS(CLB_GETN)
+	BRU(_END)
+	BRO(_BAD)
+	PSH(R0)
+	LDD(R0, CLB_IN_0)
+	BRS(CLB_PUTD)
+	SYS(PUTS, CON, ' ')
+	LDD(R0, CLB_IN_1)
+	BRS(CLB_PUTD)
+	SYS(PUTS, CON, ' ')
+	LDD(R0, CLB_IN_2)
+	BRS(CLB_PUTD)
+	SYS(PUTS, CON, '\n')
+	POP(R0)
+	BRI(_1)
+_BAD	SYS(PUTS, CON, 'O\n')
+	BRI(_1)
+_END	SYS(PUTS, CON, 'end\n')
+	ESC
+END(T)
+; #Expect 1.500 -2.000 0.250
+; #Expect O
+; #Expect 7.000 8.000 -0.001
+; #Expect O
+; #Expect end

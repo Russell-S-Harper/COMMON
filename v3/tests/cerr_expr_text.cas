@@ -1,0 +1,4 @@
+RCD(T)
+	SET(R0, 1 2)		; #CompileError unexpected text
+	ESC
+END(T)

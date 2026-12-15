@@ -1,0 +1,63 @@
+; The math library on the Commander X16: SIN, COS, TAN, ATN, EXP and LOG,
+; asked for with LIB. Expected values are the exact ones rounded to three
+; places.
+
+RCD(T)
+	LIB(CLB_ATN, CLB_COS, CLB_EXP, CLB_LOG, CLB_SIN, CLB_TAN, CLB_PUTD)
+	SET(R0, 0.5)
+	BRS(CLB_SIN)
+	PSH(R0)			; #DevExpect 0.479
+	PSH(R1)
+	SET(R1, VIA2)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(END, VIA2)
+	SET(R0, -1)
+	BRS(CLB_COS)
+	PSH(R0)			; #DevExpect 0.540
+	PSH(R1)
+	SET(R1, VIA2)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(END, VIA2)
+	SET(R0, 1.5)
+	BRS(CLB_TAN)
+	PSH(R0)			; #DevExpect 14.101
+	PSH(R1)
+	SET(R1, VIA2)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(END, VIA2)
+	SET(R0, 3)
+	BRS(CLB_ATN)
+	PSH(R0)			; #DevExpect 1.249
+	PSH(R1)
+	SET(R1, VIA2)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(END, VIA2)
+	SET(R0, 5.5)
+	BRS(CLB_EXP)
+	PSH(R0)			; #DevExpect 244.692
+	PSH(R1)
+	SET(R1, VIA2)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(END, VIA2)
+	SET(R0, 3000)
+	BRS(CLB_LOG)
+	PSH(R0)			; #DevExpect 8.006
+	PSH(R1)
+	SET(R1, VIA2)
+	BRS(CLB_PUTD)
+	POP(R1)
+	POP(R0)
+	SYS(END, VIA2)
+	ESC
+END(T)
+

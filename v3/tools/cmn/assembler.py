@@ -10,6 +10,7 @@ import sys
 
 from . import bytecode as bc
 from . import number
+from . import system
 from .library import Library, PREFIX
 
 
@@ -20,8 +21,7 @@ NO_SECTION, CODE_SECTION, DATA_SECTION = range(3)
 
 DIRECTIVES = ('RCD', 'RDT', 'BGN', 'END', 'DEF', 'RES', 'EQU')
 
-STRING_ESCAPES = {'n': '\n', 't': '\t', 'r': '\r', 'e': chr(bc.ESCAPE),
-                  '\\': '\\', "'": "'", '"': '"'}
+STRING_ESCAPES = {'n': '\n', 't': '\t', 'r': '\r', '\\': '\\', "'": "'", '"': '"'}
 
 
 def ident_start(c):
@@ -46,31 +46,6 @@ def skip_ws(s, i):
     return i
 
 
-def reference_error(pool, i):
-    """Check the register reference at pool[i], the escape character:
-    \\e [,] [width] [.places] letter digit. Returns the index past it, or
-    None if it is malformed."""
-    def at(k):
-        return chr(pool[k]) if k < len(pool) else ''
-
-    i += 1
-    if at(i) == ',':
-        i += 1
-    width = 0
-    while '0' <= at(i) <= '9':
-        if width >= 10:
-            return None
-        width = width * 10 + int(at(i))
-        i += 1
-    if at(i) == '.':
-        if not '0' <= at(i + 1) <= '3':
-            return None
-        i += 2
-    if not ('A' <= at(i) <= 'Z' and '0' <= at(i + 1) <= '9'):
-        return None
-    return i + 2
-
-
 class Label:
     def __init__(self, kind, value, order):
         self.kind = kind
@@ -89,7 +64,9 @@ class Assembler:
         self.dirs = dirs
         self.library_path = library
         self._library = None
-        self.labels = {}        # (scope, name) -> Label
+        # (scope, name) -> Label; the streams are constants every program has
+        self.labels = {(0, name): Label(CONST, n * number.SCALE, 0)
+                       for name, n in system.STREAM_NUMBERS.items()}
         self.errors = 0
         self.messages = None    # when scanning: errors kept as (path, line, message)
         self.preset_total = self.reserved_total = 0
@@ -189,21 +166,6 @@ class Assembler:
             return int(s[1])
         self.error(f"expected a register R0-R9, found '{s}'")
         return 0
-
-    def function(self, s):
-        """System functions S0-S9; S10-S15 are accepted, kept in reserve."""
-        n = -1
-        if len(s) == 2 and s[0] == 'S' and '0' <= s[1] <= '9':
-            n = int(s[1])
-        elif len(s) == 3 and s[:2] == 'S1' and '0' <= s[2] <= '5':
-            n = 10 + int(s[2])
-        if n < 0:
-            self.error(f"expected a system function S0-S9, found '{s}'")
-            return 0
-        if n not in bc.SYSTEM:
-            self.error(f'there is no system function {s}')
-            return 0
-        return n
 
     # Expressions: + - * / % with the usual precedence, unary - and +,
     # parentheses, number literals, constants and data labels (their cell
@@ -332,23 +294,12 @@ class Assembler:
                     self.error(f"unknown escape '\\{e}'")
                     return start
                 c = STRING_ESCAPES[e]
-            elif ord(c) == bc.ESCAPE:
-                self.error('use \\e for the escape character')
-                return start
             self.pool.append(ord(c))
             i += 1
         if i != len(s) - 1:
             self.error('badly quoted string')
             return start
         self.pool.append(0)
-
-        i = start
-        while self.pool[i]:
-            if self.pool[i] != bc.ESCAPE:
-                i += 1
-            elif (i := reference_error(self.pool, i)) is None:
-                self.error('\\e must be followed by [,][width][.places], a letter, and a register digit')
-                break
         return start
 
     # Emitting
@@ -365,9 +316,41 @@ class Assembler:
         self.emit(w & 0xFF)
         self.emit((w >> 8) & 0xFF)
 
+    def sys(self, args):
+        """SYS(NAME, operands...): see system.py for the encoding."""
+        if not args or args[0] not in system.NUMBERS:
+            self.error(f"unknown system operation '{args[0] if args else ''}'")
+            return
+        name = args[0]
+        form = system.FORMS[name]
+        if len(args) - 1 != len(form):
+            n = len(form)
+            self.error(f"SYS({name}) takes {n} operand{'' if n == 1 else 's'}")
+            return
+        registers, numbers, strings = [], [], []
+        for kind, arg in zip(form, args[1:]):
+            if kind == 'r':
+                registers.append(self.register(arg))
+            elif kind == 'n':
+                n = self.value(arg, True)
+                if n < 0 or n % number.SCALE or n > 255 * number.SCALE:
+                    self.error(f"'{arg}' must be a whole number from 0 to 255")
+                numbers.append(max(0, min(255, n // number.SCALE)))
+            elif quoted(arg):
+                strings.append(self.string(arg))
+            else:
+                strings.append(self.resolve(arg, STRING))
+        self.emit(0xf0)
+        self.emit(system.NUMBERS[name])
+        for b in system.encode(registers, numbers, [w & 0xFFFF for w in strings]):
+            self.emit(b)
+
     def instruction(self, name, args):
         op, form = bc.MNEMONICS[name]
         start = len(self.code)
+        if form == bc.SYS:
+            self.sys(args)
+            return
         count = bc.ARGUMENTS[form]
         if len(args) != count:
             self.error(f"{name} takes {count} argument{'' if count == 1 else 's'}")
@@ -404,11 +387,6 @@ class Assembler:
             self.emit(op + self.register(args[0]))
             p = self.register(args[1])
             self.emit(p * 16 + self.register(args[2]))
-        elif form == bc.EXT:
-            n = self.function(args[0])
-            self.emit(op + n)
-            v = self.string(args[1]) if quoted(args[1]) else self.resolve(args[1], STRING)
-            self.emit16(v)
 
     # Directives
 
@@ -746,7 +724,9 @@ class Assembler:
         self.read_routine(routine, False)
 
     def globals(self):
-        return {name for (scope, name) in self.labels if scope == 0}
+        """The global names the source defined: not the streams."""
+        return {name for (scope, name) in self.labels
+                if scope == 0 and name not in system.STREAM_NUMBERS}
 
     def assemble(self, path, listing):
         """Returns the byte code, or None after errors."""

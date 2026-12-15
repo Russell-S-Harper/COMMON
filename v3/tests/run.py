@@ -22,8 +22,9 @@ result against directives in the source's comments.
                          of lib/common.clb
 
 With neither #ExpectError nor #ExpectAbort, the run must stop normally
-(ESC, status 0). The interpreter is $CMN, by default v2's bin/cmn until
-v3 has its own; the compiler is tools/cas2cbc.
+(ESC, status 0). The interpreter is $CMN, by default bin/cmn; it may be a
+command with arguments, as make test6502 runs it in sim65. The compiler is
+tools/cas2cbc.
 """
 
 import os
@@ -34,7 +35,7 @@ import sys
 TESTS = os.path.dirname(os.path.realpath(__file__))
 V3 = os.path.dirname(TESTS)
 CAS2CBC = os.path.join(V3, 'tools', 'cas2cbc')
-CMN = os.environ.get('CMN', os.path.join(os.path.dirname(V3), 'v2', 'bin', 'cmn'))
+CMN = os.environ.get('CMN', os.path.join(V3, 'bin', 'cmn')).split()
 TIMESTAMP = re.compile(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2} ')
 
 
@@ -112,7 +113,7 @@ def check(src):
         with open(dat, 'w', encoding='latin-1') as f:
             f.write(''.join(line + '\n' for line in data))
     stdin = ''.join(line + '\n' for line in inputs)
-    run = subprocess.run([CMN, '-l', log, '-d', dat, cbc] + jobs, input=stdin, cwd=V3,
+    run = subprocess.run(CMN + ['-l', log, '-d', dat, cbc] + jobs, input=stdin, cwd=V3,
                          capture_output=True, encoding='latin-1')
     actual = run.stdout.rstrip('\n')
     if os.path.exists(log):
