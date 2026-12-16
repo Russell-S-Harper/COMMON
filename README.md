@@ -32,7 +32,7 @@ It takes about 10 seconds. The jobs may be listed in any order: every run starts
 
 See [`v3/demo/`](v3/demo/README.md) for what you’ll see, another demo with sound and graphics, and how they work, and [`v3/README.md`](v3/README.md) for the language, the library, the BASIC translator and building from source.
 
-So far it has been tested in the X16 emulator. Reports from real hardware are welcome!
+It has been tested on a real Commander X16 as well as in the emulator.
 
 ## v3
 

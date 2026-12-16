@@ -2,7 +2,7 @@
 #define TARGET_H
 
 /*
-	Byte code strings are ASCII (UTF-8). cc65 normally translates
+	Bytecode strings are ASCII (UTF-8). cc65 normally translates
 	character and string literals to PETSCII on Commodore targets, which
 	would make names like "CON" and the file magic differ from the bytes
 	in a .cbc file, so compile every literal as plain ASCII.
@@ -27,7 +27,7 @@
 #define CMN_EOL		"\n"
 #endif
 
-/* Byte code numbers are little-endian: on a little-endian machine the
+/* Bytecode numbers are little-endian: on a little-endian machine the
    interpreter copies them a byte at a time instead of shifting them
    together, which is much faster on a 6502 */
 #if defined(__CC65__) || (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)

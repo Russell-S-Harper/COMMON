@@ -8,7 +8,7 @@ A small interpreted bytecode language inspired by SWEET16, for the Commander X16
 * **Host tools in Python.** `bas2cas` translates BASIC to COMMON assembly, and `cas2cbc` assembles it into bytecode. They are ports of v2's `cmbasic` and `cmnc`.
 * **Extensions:** `.bas` BASIC source, `.cas` COMMON assembly, `.clb` COMMON library, `.cbc` COMMON bytecode.
 
-Numbers are **fixed decimal**: a 32-bit integer holding the value × 1000, so `32889` represents 32.889, and the range is ±2147483.647. The interpreter is C with no integer wider than 32 bits and no floating point. Byte code is **fully relocatable**: branches are relative, data is addressed by cell index, and strings by offset into a read-only pool.
+Numbers are **fixed decimal**: a 32-bit integer holding the value × 1000, so `32889` represents 32.889, and the range is ±2147483.647. The interpreter is C with no integer wider than 32 bits and no floating point. Bytecode is **fully relocatable**: branches are relative, data is addressed by cell index, and strings by offset into a read-only pool.
 
 ## Build and test
 
@@ -282,7 +282,7 @@ In `tests/`, a `.bas` file is translated, compiled and run, with its directives 
 
 Against v2 on the same 6502 code in cc65's simulator, v3 runs loops in 0.84 of v2's time, arithmetic in 0.94 and the primes demo in the same time. Printing numbers and `INPUT` take about 3.7 times as long, since that work is COMMON code in v3 and C in v2. On an 8 MHz X16 a turn of 64 instructions takes about 4 to 9 ms.
 
-## Byte-code file (`.cbc`)
+## Bytecode file (`.cbc`)
 
 Each value is 16 bits, little-endian:
 
