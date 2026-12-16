@@ -1,10 +1,10 @@
 # COMMON v2
 
-A rewrite of v1 in portable C. Like v1, it is a small interpreted byte-code language inspired by SWEET16. These things changed:
+A rewrite of v1 in portable C. Like v1, it is a small interpreted bytecode language inspired by SWEET16. These things changed:
 
 * Numbers are **fixed decimal**: a 32-bit integer that holds the value × 1000. For example, `32889` represents 32.889. The range is ±2147483.647.
 * The interpreter is **C** that uses no integer type wider than 32 bits and no floating point, so it can be ported to cc65 or oscar64. Wider products and quotients are built from 32-bit halves in `src/number.c`.
-* A **compiler** (`cmnc`) turns source into byte code, with constants and expressions built in, so `cpp`, `xa`, `re2c`, `flex` and `bison` are no longer needed.
+* A **compiler** (`cmnc`) turns source into bytecode, with constants and expressions built in, so `cpp`, `xa`, `re2c`, `flex` and `bison` are no longer needed.
 * A **translator** (`cmbasic`) turns Commodore BASIC V2 source into COMMON source. See [BASIC](#basic).
 * Byte code is **fully relocatable**: branches are PC-relative, data is addressed by cell index, and strings by offset into a read-only pool.
 
@@ -24,7 +24,7 @@ A rewrite of v1 in portable C. Like v1, it is a small interpreted byte-code lang
     bin/cmn [-t] [-l log] [-d data] [-j list] job ...   # -t traces registers to stderr
     tests/run.sh tests/demo.cmn             # run selected tests
 
-The cc65 targets use `CC65_HOME`, which defaults to `~/Workspace/tools/cc65` and must hold `bin/`, `include/`, `lib/` and `cfg/`. Override it with `make cx16 CC65_HOME=/opt/cc65`. Only the interpreter is built for 6502 targets: compile programs with `bin/cmnc` on the host and copy the `.cbc` files over, since byte code is portable. Build with `-DCMN_NO_CLOCK` for a target without a clock. Log timestamps are then `0000-00-00T00:00:00`.
+The cc65 targets use `CC65_HOME`, which defaults to `~/Workspace/tools/cc65` and must hold `bin/`, `include/`, `lib/` and `cfg/`. Override it with `make cx16 CC65_HOME=/opt/cc65`. Only the interpreter is built for 6502 targets: compile programs with `bin/cmnc` on the host and copy the `.cbc` files over, since bytecode is portable. Build with `-DCMN_NO_CLOCK` for a target without a clock. Log timestamps are then `0000-00-00T00:00:00`.
 
 Copy `bin/CMN.PRG` and `bin/CMN.MSG` to the X16. `CMN.MSG` holds the interpreter's messages, which don't fit in the X16's low RAM: `cmn` reads it at start-up into a bank of extended memory of its own. Without it, or with one from another version of `cmn` (`cmn` checks its size), programs run as usual, but an error shows only its number, as in `error 10` (see [Error numbers](#error-numbers)).
 
@@ -51,7 +51,7 @@ On the X16 without `CMN.MSG`, an error shows its number. The numbers are those o
 
 | Number | Message |
 |---|---|
-| 2 | bad byte code file |
+| 2 | bad bytecode file |
 | 3 | out of memory |
 | 4 | program counter out of range |
 | 5 | bad register |
@@ -392,7 +392,7 @@ EXT(S0, 'SHR STAGE-1.DONE')              ; U if it isn't there
 
 ### Slots
 
-`S0`–`S9` are functions 0–9. `S6`–`S8` are free. `EXT` of a slot with no function is a compile error. A host installs functions in `vm->fn[]`, and `cmn_system()` installs the standard ones. In the byte code, `EXT` is `fz`, where `z` is the slot.
+`S0`–`S9` are functions 0–9. `S6`–`S8` are free. `EXT` of a slot with no function is a compile error. A host installs functions in `vm->fn[]`, and `cmn_system()` installs the standard ones. In the bytecode, `EXT` is `fz`, where `z` is the slot.
 
 ## BASIC
 

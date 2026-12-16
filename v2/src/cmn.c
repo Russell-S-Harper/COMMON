@@ -1,9 +1,9 @@
 /*
-	cmn: load COMMON byte code files and run each as a job.
+	cmn: load COMMON bytecode files and run each as a job.
 
 	usage: cmn [-t] [-l log] [-d data] [-j list] job ...
 
-	Each job is a byte code file, or -j list, a file naming jobs one per
+	Each job is a bytecode file, or -j list, a file naming jobs one per
 	line (at most 39 characters each), where blank lines and lines
 	starting with ';' are ignored. On the X16 a BASIC line holds 80
 	characters, so a list is the way to run more than a few jobs. (Not

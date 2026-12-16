@@ -2,7 +2,7 @@
 
 There are two demos, each of two BASIC programs that run **at the same time** on the Commander X16, each as a job in its own 8K bank of extended memory. The interpreter gives each job a turn of 64 instructions, then switches to the next: preemptive time-slicing in the spirit of the Commodore Amiga. Neither program has to cooperate.
 
-The BASIC is translated to COMMON byte code, a small interpreted instruction set in the style of Wozniak's SWEET16, with numbers in fixed decimal (three places).
+The BASIC is translated to COMMON bytecode, a small interpreted instruction set in the style of Wozniak's SWEET16, with numbers in fixed decimal (three places).
 
 ## Primes: two jobs sharing values
 

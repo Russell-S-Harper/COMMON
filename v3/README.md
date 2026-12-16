@@ -1,12 +1,12 @@
 # COMMON v3
 
-A small interpreted byte-code language inspired by SWEET16, for the Commander X16 and any host with a C compiler. v3 keeps v2's numbers, instruction set, BASIC translator, graphics and sound, and changes where the work is done:
+A small interpreted bytecode language inspired by SWEET16, for the Commander X16 and any host with a C compiler. v3 keeps v2's numbers, instruction set, BASIC translator, graphics and sound, and changes where the work is done:
 
 * **A thin interpreter.** The C interpreter keeps only primitives: the instructions, byte streams, graphics, sound, the clock, shared slots and a few numerical operations. Everything else (number formatting and input, rounding, tabs, the math functions, the X16 BASIC statements) is COMMON code in one library. On the X16 this leaves about 12 KB of low RAM free with cc65's full 2 KB C stack and the error messages built in. v2 had 378 bytes free, with a 1 KB stack and its messages in a separate file.
 * **One library, `lib/common.clb`.** Every routine is COMMON assembly, and a program pulls in only the routines it uses, each once, in its own job.
 * **System operations without strings.** `SYS(PUT, R1, R2)` replaces v2's `EXT(S1, 'CON \eD2')`. Each operation and its operands are bytes, so the interpreter parses no strings at run time.
-* **Host tools in Python.** `bas2cas` translates BASIC to COMMON assembly, and `cas2cbc` assembles it into byte code. They are ports of v2's `cmbasic` and `cmnc`.
-* **Extensions:** `.bas` BASIC source, `.cas` COMMON assembly, `.clb` COMMON library, `.cbc` COMMON byte code.
+* **Host tools in Python.** `bas2cas` translates BASIC to COMMON assembly, and `cas2cbc` assembles it into bytecode. They are ports of v2's `cmbasic` and `cmnc`.
+* **Extensions:** `.bas` BASIC source, `.cas` COMMON assembly, `.clb` COMMON library, `.cbc` COMMON bytecode.
 
 Numbers are **fixed decimal**: a 32-bit integer holding the value × 1000, so `32889` represents 32.889, and the range is ±2147483.647. The interpreter is C with no integer wider than 32 bits and no floating point. Byte code is **fully relocatable**: branches are relative, data is addressed by cell index, and strings by offset into a read-only pool.
 
@@ -25,13 +25,13 @@ From `v3/`:
     make clean
 
     tools/bas2cas [-o out.cas] prog.bas                                 # BASIC V2 to COMMON assembly
-    tools/cas2cbc [-l] [-I dir]... [-L library.clb] [-o out.cbc] prog.cas   # to byte code
+    tools/cas2cbc [-l] [-I dir]... [-L library.clb] [-o out.cbc] prog.cas   # to bytecode
     bin/cmn [-t] [-r] [-l log] [-d data] [-j list] job ...              # run
     python3 tests/run.py tests/<name>.cas                               # run selected tests
 
 `cas2cbc -l` prints a listing and the job's size, as in `job: 1520 of 6656 bytes`, and `-L` names another library. `cmn -t` traces each instruction's registers to stderr (not on the X16). `cmn -r` (resume) keeps the [shared slots](#shared-slots) an earlier run left.
 
-The tools need Python 3 and nothing else. The cc65 targets use `CC65_HOME`, by default `~/Workspace/tools/cc65`, and `make testx16` uses `X16EMU`, by default `~/Workspace/tools/x16-emulator`, an emulator with VIA2 socket support (x16-emulator PR #376), and Python's PIL. Only the interpreter is built for the 6502. Programs are translated and compiled on the host, and the `.cbc` files copied over, since byte code is portable. Build with `-DCMN_NO_CLOCK` for a target without a clock: log timestamps are then `0000-00-00T00:00:00`.
+The tools need Python 3 and nothing else. The cc65 targets use `CC65_HOME`, by default `~/Workspace/tools/cc65`, and `make testx16` uses `X16EMU`, by default `~/Workspace/tools/x16-emulator`, an emulator with VIA2 socket support (x16-emulator PR #376), and Python's PIL. Only the interpreter is built for the 6502. Programs are translated and compiled on the host, and the `.cbc` files copied over, since bytecode is portable. Build with `-DCMN_NO_CLOCK` for a target without a clock: log timestamps are then `0000-00-00T00:00:00`.
 
 On the X16, copy `bin/CMN.PRG` and the `.cbc` files to the SD card, then `LOAD "CMN.PRG"` and `RUN:REM PROG.CBC` (or `RUN:REM -J JOBS.LST`, see [Jobs](#jobs)). Options go before the jobs, as in `RUN:REM -R PRIMES.CBC WATCH.CBC`, where `-R` keeps the [shared slots](#shared-slots) an earlier run left. Load `CMN.PRG` again before each run: like any cc65 program, it can't be run twice without loading it. Options may be typed in upper case. The screen is switched to ISO mode, so it shows ASCII as is. Log timestamps come from the X16's clock, which has no time zone. In the emulator, `-rtc` sets it from the host's local time.
 

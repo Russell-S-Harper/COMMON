@@ -1,16 +1,16 @@
 # COMMON
 
-Advances some ideas using Steve Wozniak’s 6502 SWEET16 interpreted byte-code language as inspiration. While the goal of SWEET16 was brevity, the goal of COMMON is functionality. The intent is to make a platform suitable for many commercial, scientific, and engineering applications. My inspiration was a [Vintage Verification](https://sgs.princeton.edu/the-lab/vintage-verification) project where “Hardware from a distant past … can provide more trust for essential verification technologies.”
+Advances some ideas using Steve Wozniak’s 6502 SWEET16 interpreted bytecode language as inspiration. While the goal of SWEET16 was brevity, the goal of COMMON is functionality. The intent is to make a platform suitable for many commercial, scientific, and engineering applications. My inspiration was a [Vintage Verification](https://sgs.princeton.edu/the-lab/vintage-verification) project where “Hardware from a distant past … can provide more trust for essential verification technologies.”
 
-COMMON v3 is the current version, running on the [Commander X16](https://www.commanderx16.com/): ordinary BASIC programs are translated to COMMON byte code and run **side by side, with preemptive time-slicing in the spirit of the Commodore Amiga**, each in its own 8K bank of memory.
+COMMON v3 is the current version, running on the [Commander X16](https://www.commanderx16.com/): ordinary BASIC programs are translated to COMMON bytecode and run **side by side, with preemptive time-slicing in the spirit of the Commodore Amiga**, each in its own 8K bank of memory.
 
 - native type is fixed decimal: ±2147483.647, with exactly three decimal places
 - arithmetic operations add, subtract, multiply, divide, and modulus, with inherent overflow/underflow detection
-- all control branching is 16-bit relative, so byte code is fully relocatable
+- all control branching is 16-bit relative, so bytecode is fully relocatable
 - every program runs as a job in its own 8K bank, and jobs can’t see each other’s memory: they share only a small area of numbered slots
 - a thin interpreter in portable C, with nothing wider than 32 bits, built for the X16 with cc65: its system operations are primitives for streams, graphics, PSG sound, the clock and the shared slots
 - one library of routines in COMMON assembly for everything else, from number output and input to the math functions and X16 BASIC’s sound and graphics statements; a program carries only the routines it uses
-- tools in Python: an assembler from COMMON assembly to byte code, and a translator from Commodore BASIC V2, with the X16’s sound and graphics statements, to COMMON assembly
+- tools in Python: an assembler from COMMON assembly to bytecode, and a translator from Commodore BASIC V2, with the X16’s sound and graphics statements, to COMMON assembly
 - strings are read-only, and there are no user functions, by design
 
 ## Why fixed decimal and not integer or floating point

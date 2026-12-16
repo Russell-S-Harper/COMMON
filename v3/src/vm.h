@@ -58,7 +58,7 @@ extern const char *cmn_str;
    vm->r for the turn, and back at its end */
 extern int32_t cmn_r[CMN_REGISTERS];
 
-/* Prepare vm from a byte code image of size bytes at the start of a
+/* Prepare vm from a bytecode image of size bytes at the start of a
    block of room bytes, which must outlive the vm. The data cells are
    placed in the block after the image (see CMN_JOB_BYTES). */
 int cmn_load(CMN_VM *vm, uint8_t *block, uint32_t size, uint32_t room);

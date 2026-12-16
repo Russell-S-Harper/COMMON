@@ -7,7 +7,7 @@
 	Rr, Rp, Rq are registers R0-R9. Branch offsets are signed 16-bit,
 	little-endian, relative to the address after the branch instruction.
 	Data operands are 16-bit cell indices; string operands are 16-bit
-	offsets into the string pool. Nothing in the byte code is an absolute
+	offsets into the string pool. Nothing in the bytecode is an absolute
 	address, so it is fully relocatable.
 
 	SET r v		1r dd cc bb aa	Rr <- aabbccdd		set register
