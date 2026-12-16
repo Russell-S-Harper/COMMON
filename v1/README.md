@@ -1,6 +1,6 @@
 # COMMON
 
-Advances some ideas using Steve Wozniak’s 6502 SWEET16 interpreted byte-code language as inspiration. While the goal of SWEET16 was brevity, the goal of COMMON is functionality. The intent is to make a platform suitable for many commercial, scientific, and engineering applications.
+Advances some ideas using Steve Wozniak’s 6502 SWEET16 interpreted bytecode language as inspiration. While the goal of SWEET16 was brevity, the goal of COMMON is functionality. The intent is to make a platform suitable for many commercial, scientific, and engineering applications.
 
 For example:
 
@@ -34,7 +34,7 @@ The meat of the project:
 
 * `common/common.h`: details of instructions
 * `common/common.asm`: assembly code for the instructions
-* `common/macros.h`: macros used to define the interpreted byte-code
+* `common/macros.h`: macros used to define the interpreted bytecode
 * `common/appl.src`: sample source file using the macros
 
 Auxiliary:

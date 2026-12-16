@@ -59,7 +59,7 @@ int cmn_load(CMN_VM *vm, uint8_t *block, uint32_t size, uint32_t room)
 */
 HOT_BEGIN
 
-/* Copy a little-endian number from the byte code */
+/* Copy a little-endian number from the bytecode */
 #ifdef CMN_LITTLE_ENDIAN
 #define LOAD32(dst, src) \
 	(((uint8_t *)(dst))[0] = (src)[0], ((uint8_t *)(dst))[1] = (src)[1], \
@@ -68,7 +68,7 @@ HOT_BEGIN
 #define LOAD32(dst, src) (*(dst) = get32(src))
 #endif
 
-/* A little-endian 16-bit value from the byte code, without a call */
+/* A little-endian 16-bit value from the bytecode, without a call */
 #define GET16(src)	((uint16_t)((src)[0] | ((uint16_t)(src)[1] << 8)))
 
 /* Tests on a number variable through its bytes, which on a 6502 avoids
@@ -362,7 +362,7 @@ HOT_END
 static const char *const messages[] = {
 	"continue",
 	"halt",
-	"bad byte code file",
+	"bad bytecode file",
 	"out of memory",
 	"program counter out of range",
 	"bad register",

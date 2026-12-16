@@ -73,7 +73,7 @@ struct CMN_VM {
 	uint16_t seed;		/* for S2 RND; 0 until first used */
 };
 
-/* Prepare vm from a byte code image of size bytes at the start of a
+/* Prepare vm from a bytecode image of size bytes at the start of a
    block of room bytes, which must outlive the vm. The data cells are
    placed in the block after the image (see CMN_JOB_BYTES). */
 int cmn_load(CMN_VM *vm, uint8_t *block, uint32_t size, uint32_t room);

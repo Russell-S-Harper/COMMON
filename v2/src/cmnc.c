@@ -1,5 +1,5 @@
 /*
-	cmnc: compile COMMON source to byte code.
+	cmnc: compile COMMON source to bytecode.
 
 	usage: cmnc [-l] [-I dir]... [-o out.cbc] in.cmn
 

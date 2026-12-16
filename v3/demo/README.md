@@ -2,7 +2,7 @@
 
 There are two demos, each of two BASIC programs that run **at the same time** on the Commander X16, each as a job in its own 8K bank of extended memory. The interpreter gives each job a turn of 64 instructions, then switches to the next: preemptive time-slicing in the spirit of the Commodore Amiga. Neither program has to cooperate.
 
-The BASIC is translated to COMMON byte code, a small interpreted instruction set in the style of Wozniak's SWEET16, with numbers in fixed decimal (three places).
+The BASIC is translated to COMMON bytecode, a small interpreted instruction set in the style of Wozniak's SWEET16, with numbers in fixed decimal (three places).
 
 ## Primes: two jobs sharing values
 
@@ -75,7 +75,7 @@ On Linux, from `v3/`:
 `make demo` writes `bin/PRIMES.CBC`, `bin/WATCH.CBC`, `bin/SCALES.CBC` and `bin/OVALS.CBC`, and the translated COMMON assembly in `bin/primes.cas` and so on, where each BASIC line is followed by the code it became. Step by step:
 
     tools/bas2cas demo/primes.bas                 # BASIC to COMMON assembly: demo/primes.cas
-    tools/cas2cbc -o PRIMES.CBC demo/primes.cas   # to byte code, with the library routines it uses
+    tools/cas2cbc -o PRIMES.CBC demo/primes.cas   # to bytecode, with the library routines it uses
     bin/cmn PRIMES.CBC WATCH.CBC
 
 ## Try changing it

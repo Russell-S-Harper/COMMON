@@ -1,4 +1,4 @@
-"""The byte code format: instruction encodings, the .cbc header and job limits.
+"""The bytecode format: instruction encodings, the .cbc header and job limits.
 
 src/opcodes.h holds the same for the C interpreter; change both together.
 The system operations SYS calls are in system.py.

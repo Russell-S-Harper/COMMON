@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""cas2cbc: compile COMMON assembly (.cas) to COMMON byte code (.cbc).
+"""cas2cbc: compile COMMON assembly (.cas) to COMMON bytecode (.cbc).
 
 usage: cas2cbc [-l] [-I dir]... [-L library.clb] [-o out.cbc] in.cas
 
@@ -28,7 +28,7 @@ def main():
     sys.stdout.reconfigure(encoding='latin-1')
     sys.stderr.reconfigure(encoding='latin-1')
     parser = argparse.ArgumentParser(prog='cas2cbc',
-                                     description='Compile COMMON assembly to COMMON byte code.')
+                                     description='Compile COMMON assembly to COMMON bytecode.')
     parser.add_argument('-l', action='store_true', help='print a listing')
     parser.add_argument('-I', action='append', default=[], metavar='dir',
                         help='a directory to search for INC files')

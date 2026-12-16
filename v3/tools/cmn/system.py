@@ -64,7 +64,7 @@ OPERATIONS = [
 RESULTS = [
     ('CONTINUE', 'continue'),
     ('HALT', 'halt'),
-    ('E_BAD_FILE', 'bad byte code file'),
+    ('E_BAD_FILE', 'bad bytecode file'),
     ('E_NO_MEMORY', 'out of memory'),
     ('E_PC_RANGE', 'program counter out of range'),
     ('E_BAD_INSTRUCTION', 'bad instruction'),

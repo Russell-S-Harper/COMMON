@@ -1,4 +1,4 @@
-"""The COMMON assembler: COMMON assembly (.cas) to byte code (.cbc).
+"""The COMMON assembler: COMMON assembly (.cas) to bytecode (.cbc).
 
 Pass 1 gives every label its value, and pass 2, run only when pass 1 found
 no errors, emits the code. The source syntax is described in README.md:
@@ -730,7 +730,7 @@ class Assembler:
                 if scope == 0 and name not in system.STREAM_NUMBERS}
 
     def assemble(self, path, listing):
-        """Returns the byte code, or None after errors."""
+        """Returns the bytecode, or None after errors."""
         self.source = path
         self.run_pass(1, path, False)
         if self.errors:

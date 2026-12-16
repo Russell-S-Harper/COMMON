@@ -203,7 +203,7 @@ int cmn_slice(CMN_VM *machine, uint16_t n)
 					st = CMN_E_PC_RANGE;
 					goto stop;
 				}
-				/* little-endian in the byte code */
+				/* little-endian in the bytecode */
 				RB(q, 0) = *ip;
 				++ip;
 				RB(q, 1) = *ip;

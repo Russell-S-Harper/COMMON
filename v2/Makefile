@@ -30,7 +30,7 @@ test: all $(BIN)/number_check
 
 # Commander X16 build of the interpreter with cc65. Only cmn is built for
 # the X16: compile programs with bin/cmnc on the host, then copy the .cbc
-# files over, since byte code is portable.
+# files over, since bytecode is portable.
 # cc65 tree with bin/, include/, lib/ and cfg/; override on the command
 # line, e.g. make cx16 CC65_HOME=/opt/cc65
 CC65_HOME	?= $(HOME)/Workspace/tools/cc65
