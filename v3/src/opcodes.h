@@ -96,7 +96,7 @@
 #define CMN_REGISTERS	10
 
 /*
-	Byte code file layout, all 16-bit values little-endian:
+	Bytecode file layout, all 16-bit values little-endian:
 
 	 0  4	magic 'C' 'M' 'N' 0x03
 	 4  2	code length in bytes
