@@ -37,6 +37,17 @@
 
 static const char *log_name = "common.log", *data_name = "common.dat";
 static FILE *log_file, *data_file;
+/* the job whose turn it is, counting from 1, and the job that owns the
+   data file, 0 if none does */
+uint8_t cmn_turn;
+static uint8_t dat_owner;
+
+/* the data file, free for other jobs if this job owned it */
+static void dat_free(void)
+{
+	if (dat_owner == cmn_turn)
+		dat_owner = 0;
+}
 
 /* The console's column, for COLUMN: characters since the last newline
    or carriage return, not counting UTF-8 continuation bytes. Every job
@@ -224,8 +235,12 @@ static int end(CMN_VM *vm, uint8_t s)
 	int st;
 	uint8_t i;
 
-	if (s >= STREAMS || s == STREAM_DAT)
+	if (s >= STREAMS)
 		return CMN_E_BAD_STREAM;
+	if (s == STREAM_DAT) {
+		dat_free();
+		return CMN_CONTINUE;
+	}
 	if ((st = switch_to(vm, s)) != 0)
 		return st;
 	if (s == STREAM_LOG) {
@@ -358,6 +373,15 @@ static int get(CMN_VM *vm, int32_t *r, uint8_t s)
 		s = STREAM_CON;
 #endif
 	if (s == STREAM_DAT) {
+		/* one reader at a time, so jobs can't split a line: another
+		   job's reading gives O, and the job tries again later */
+		if (dat_owner != cmn_turn) {
+			if (dat_owner) {
+				vm->f = (uint8_t)((vm->f & ~F_U) | F_O);
+				return CMN_CONTINUE;
+			}
+			dat_owner = cmn_turn;
+		}
 		if (!data_file && !(data_file = fopen(data_name, CMN_READ)))
 			return CMN_E_DATA_FILE;
 		in = data_file;
@@ -781,6 +805,7 @@ int cmn_system(CMN_VM *vm, uint8_t op)
 
 void cmn_finish(CMN_VM *vm)
 {
+	dat_free();
 	if (!vm->out_len)
 		return;
 	if (vm->out_stream == STREAM_CON || vm->out_stream == STREAM_ERR)
