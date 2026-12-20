@@ -47,7 +47,7 @@ The frequencies print in whole hertz. With three decimal places, 2^(−9/12) is 
 
 ## Running them on an X16
 
-You need `CMN.PRG` (the interpreter) and the demo's `.CBC` files, from the [latest release](https://github.com/Russell-S-Harper/COMMON/releases), v3.0.3, or built as below. v3.0.1 was confirmed working on a real Commander X16, and v3.0.2's interpreter differed from it only in the text of one error message. v3.0.3 adds `GET`, with the KERNAL's `GETIN`, which hasn't yet been tried on real hardware; the demos don't use it. Copy them to the SD card, then:
+You need `CMN.PRG` (the interpreter) and the demo's `.CBC` files, from the [latest release](https://github.com/Russell-S-Harper/COMMON/releases), v3.0.4, or built as below. v3.0.1 was confirmed working on a real Commander X16, and v3.0.2's interpreter differed from it only in the text of one error message. v3.0.3 added `GET`, with the KERNAL's `GETIN`, and v3.0.4 lets one job at a time read the data file; neither has yet been tried on real hardware, and the demos use neither. Copy them to the SD card, then:
 
     LOAD "CMN.PRG"
     RUN:REM PRIMES.CBC WATCH.CBC
@@ -85,4 +85,4 @@ On Linux, from `v3/`:
 * Keep a record of the primes in a file: add `35 OPEN 1,8` and `115 PRINT#1,"PRIME";Q` to `primes.bas`, and each prime becomes a timestamped entry in `common.log` on the SD card.
 * Change the tempo or the notes in `scales.bas`'s `PSGPLAY` string, or `PSGWAV` the voice to a triangle (`PSGWAV 0,128`).
 * Draw something else in `ovals.bas`: `LINE`, `FRAME`, `RECT` and `PSET` are there too.
-* The translator supports numeric BASIC V2: variables, integer variables and arrays, `DEF FN`, `PRINT` with `,` and `TAB(`, `INPUT`, `GET` (a key's code, or 0, without waiting), `IF`, `GOTO`, `GOSUB`, `ON`, `FOR`/`NEXT`, `READ`/`DATA`, files with `OPEN`, `PRINT#`, `INPUT#` and `CLOSE` (the log and the data file on device 8), `SQR INT ABS SGN RND`, `SIN COS TAN ATN EXP LOG` and `^`, and the X16's graphics and PSG sound statements. By design it rejects string variables and `PEEK`, `POKE`, `SYS`, `USR` and `WAIT`, which reach outside a job's memory. Anything unsupported is an error with its line number.
+* The translator supports numeric BASIC V2: variables, integer variables and arrays, `DEF FN`, `PRINT` with `,` and `TAB(`, `INPUT`, `GET` (a key's code, or 0, without waiting), `IF`, `GOTO`, `GOSUB`, `ON`, `FOR`/`NEXT`, `READ`/`DATA`, files with `OPEN`, `PRINT#`, `INPUT#` and `CLOSE` (the log and the data file on device 8, which one job reads at a time), `SQR INT ABS SGN RND`, `SIN COS TAN ATN EXP LOG` and `^`, and the X16's graphics and PSG sound statements. By design it rejects string variables and `PEEK`, `POKE`, `SYS`, `USR` and `WAIT`, which reach outside a job's memory. Anything unsupported is an error with its line number.
