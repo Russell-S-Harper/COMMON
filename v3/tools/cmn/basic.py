@@ -19,6 +19,16 @@ PSGNOTE, PSGVOL, PSGWAV, PSGPAN, PSGPLAY and PSGCHORD (a string literal),
 and SLEEP. Two extensions share numbers between jobs: SHARE "TAG",values
 and FETCH "TAG",variables, which sets ST (see share_slots).
 
+Files, as in BASIC V2: OPEN lf,8 ties logical file lf (a constant from 1
+to 255) to device 8, then PRINT#lf writes a log entry (stream LOG) and
+INPUT#lf reads a line of numbers from the data file (stream DAT), setting
+ST to 0, or 64 at the end of the file with the variables unchanged. A bad
+line stops the job with ?FILE DATA ERROR. The person running the program
+chooses the files (cmn -l and -d), so OPEN's secondary address and name
+are ignored, with a warning; device 8 is the only device. OPEN is taken
+wherever it is, before translating, and CLOSE does nothing. A PRINT#
+ending with ';' leaves its entry open for the next PRINT# to that file.
+
 Not translated, by design: string variables (strings are read-only), and
 PEEK, POKE, SYS, USR and WAIT (they reach memory outside the data cells).
 Anything else not listed is an error too, so a translation is never
@@ -227,10 +237,11 @@ class Translator:
         self.limit_cells, self.step_cells = set(), set()
         self.labels = 0
         self.libs = []              # library entries asked for, in order
-        self.used = set()           # internal routines: READ, BADSUB, SHRBAD, ILLQUAN (CLB_ILLQUAN's LIB), POWER
+        self.used = set()           # internal routines: READ, BADSUB, SHRBAD, ILLQUAN (CLB_ILLQUAN's LIB), POWER, FILEDATA
         self.has_player = False
         self.play = []              # PSGPLAY strings: (label, cells)
         self.tags = {}              # SHARE and FETCH: tag: (count, slots)
+        self.files = {}             # OPEN: logical file number: device
         self.out = []
 
     # Messages
@@ -1063,12 +1074,38 @@ class Translator:
 
     # Statements
 
-    def flush_text(self, text):
+    def flush_text(self, text, stream='CON'):
         if text:
-            self.emit(f"\tSYS(PUTS, CON, '{text}')\n")
+            self.emit(f"\tSYS(PUTS, {stream}, '{text}')\n")
         return ''
 
-    def print_statement(self):
+    def no_space_before_hash(self, word):
+        if self.peek() == ord('#'):
+            self.fail(f'write {word}# without a space before the #, as in BASIC V2')
+
+    def file_number(self):
+        """A logical file number: a constant that an OPEN anywhere in the
+        program ties to a device."""
+        e = self.expression()
+        if e.kind != N_NUM or e.value % number.SCALE or not 1 <= e.value // number.SCALE <= 255:
+            self.fail('a file number is a whole number constant from 1 to 255')
+        lf = e.value // number.SCALE
+        if lf not in self.files:
+            self.fail(f'file {lf} is not opened: OPEN {lf},8 first')
+        return lf
+
+    def print_file_statement(self):
+        """PRINT#lf[,items]: a log entry, ended unless the items end with
+        ';'. A column means little in a timestamped entry, so ',' between
+        items and TAB( are errors."""
+        self.file_number()
+        if not self.end_of_statement():
+            self.expect(ord(','))
+        self.print_statement('LOG')
+
+    def print_statement(self, stream='CON'):
+        if stream == 'CON':
+            self.no_space_before_hash('PRINT')
         text, newline = '', True
         while not self.end_of_statement():
             newline = True
@@ -1089,7 +1126,9 @@ class Translator:
                 # not end the line
                 newline = False
                 continue
-            text = self.flush_text(text)
+            text = self.flush_text(text, stream)
+            if stream != 'CON' and self.peek() in (ord(','), K['TAB(']):
+                self.fail("PRINT# can't move to a column: use ';' or SPC( between items")
             if self.accept(ord(',')):
                 # the next tab zone of 10 columns
                 self.lib('CLB_ZONE')
@@ -1112,31 +1151,66 @@ class Translator:
                 self.value(self.expression(), 0)
                 self.expect(ord(')'))
                 self.lib('CLB_PUTC')
-                self.emit('\tSET(R1, CON)\n\tBRS(CLB_PUTC)\n')
+                self.emit(f'\tSET(R1, {stream})\n\tBRS(CLB_PUTC)\n')
                 continue
             self.value(self.expression(), 0)
             self.lib('CLB_PUTB')
-            self.emit('\tSET(R1, CON)\n\tBRS(CLB_PUTB)\n')
+            self.emit(f'\tSET(R1, {stream})\n\tBRS(CLB_PUTB)\n')
+        if stream != 'CON':
+            self.flush_text(text, stream)
+            if newline:
+                self.emit(f'\tSYS(END, {stream})\n')
+            return
         if newline:
             text += '\\n'
         self.flush_text(text)
 
+    def input_targets(self, word):
+        targets = []
+        while True:
+            if len(targets) == REGISTERS:
+                self.fail(f'{word} of more than 10 values is not supported')
+            targets.append(self.target())
+            if not self.accept(ord(',')):
+                break
+        if not self.end_of_statement():
+            self.fail(f"expected ':' or the end of the line, found {self.token_name(self.peek())}")
+        return targets
+
+    def input_file_statement(self):
+        """INPUT#lf,var,...: a line of exactly that many numbers from the
+        data file, with no prompt. ST is 0, or 64 at the end of the file,
+        when the variables are left alone; a bad line stops the job with
+        ?FILE DATA ERROR."""
+        self.file_number()
+        self.expect(ord(','))
+        targets = self.input_targets('INPUT#')
+        n = len(targets)
+        ended, done = self.new_label(), self.new_label()
+        self.lib('CLB_GETN')
+        self.used.add('FILEDATA')
+        self.use_scalar('ST')
+        self.emit(f'\tSET(R0, {n})\n\tSET(R1, DAT)\n\tBRS(CLB_GETN)\n')
+        self.emit(f'\tBRU(_{ended})\n\tBRO(_FILEDATA)\n')
+        for i in range(n):
+            self.emit(f'\tLDD(R{i}, CLB_IN_{i})\n')
+        for i, t in enumerate(targets):
+            self.store(t, i, n)
+        self.emit(f'\tSET(R0, 0)\n\tBRI(_{done})\n')
+        self.place(ended)
+        self.emit('\tSET(R0, 64)\n')
+        self.place(done)
+        self.emit('\tSVD(R0, V_ST)\n')
+
     def input_statement(self):
+        self.no_space_before_hash('INPUT')
         prompt = ''
         if self.accept(ord('"')):
             prompt = quote(self.string())
             self.expect(ord('"'))
             self.expect(ord(';'))
         prompt += '? '
-        targets = []
-        while True:
-            if len(targets) == REGISTERS:
-                self.fail('INPUT of more than 10 values is not supported')
-            targets.append(self.target())
-            if not self.accept(ord(',')):
-                break
-        if not self.end_of_statement():
-            self.fail(f"expected ':' or the end of the line, found {self.token_name(self.peek())}")
+        targets = self.input_targets('INPUT')
         n = len(targets)
         start, again, ok = self.new_label(), self.new_label(), self.new_label()
         self.lib('CLB_GETN')
@@ -1316,6 +1390,15 @@ class Translator:
                 self.print_statement()
             elif t == K['INPUT']:
                 self.input_statement()
+            elif t == K['PRINT#']:
+                self.print_file_statement()
+            elif t == K['INPUT#']:
+                self.input_file_statement()
+            elif t == K['OPEN']:
+                # taken before translating
+                self.skip_to_end_of_statement()
+            elif t == K['CLOSE']:
+                self.file_number()
             elif t == K['IF']:
                 self.if_statement(next_label)
                 return
@@ -1461,6 +1544,42 @@ class Translator:
             self.fail(f'expected the end of DEF FN{f.name}, found {self.token_name(self.peek())}')
         self.bindings = []
 
+    def collect_open(self):
+        """OPEN lf,8[,sa[,"name"]]: lf and the device are constants. The
+        person running the program chooses the files, so the secondary
+        address and name are ignored, with a warning."""
+        e = self.expression()
+        if e.kind != N_NUM or e.value % number.SCALE or not 1 <= e.value // number.SCALE <= 255:
+            self.fail('a file number is a whole number constant from 1 to 255')
+        lf = e.value // number.SCALE
+        if not self.accept(ord(',')):
+            self.fail(f'OPEN {lf} needs device 8, as in OPEN {lf},8')
+        e = self.expression()
+        if e.kind != N_NUM or e.value != 8 * number.SCALE:
+            self.fail('device 8 is the only device: PRINT# writes the log, INPUT# reads the data file')
+        if self.files.get(lf, 8) != 8:
+            self.fail(f'file {lf} is opened on another device')
+        self.files[lf] = 8
+        # OPEN lf,8,sa or OPEN lf,8,sa,"name"; BASIC V2 also takes
+        # OPEN lf,8,"name", with no secondary address
+        ignored = []
+        if self.accept(ord(',')):
+            if self.peek() != ord('"'):
+                self.expression()
+                ignored.append('secondary address')
+                if self.accept(ord(',')):
+                    self.expect(ord('"'))
+                    self.pos -= 1
+            if self.accept(ord('"')):
+                self.string()
+                self.accept(ord('"'))
+                ignored.append('name')
+        if ignored:
+            self.warn(f"OPEN's {' and '.join(ignored)} {'is' if len(ignored) == 1 else 'are'} ignored: "
+                      'the log and data files are chosen with cmn -l and -d')
+        if not self.end_of_statement():
+            self.fail(f"expected ':' or the end of the line, found {self.token_name(self.peek())}")
+
     def collect_data(self):
         while True:
             negative = False
@@ -1501,6 +1620,10 @@ class Translator:
             if t == K['DEF']:
                 self.pos += 1
                 self.collect_def(i)
+                continue
+            if t == K['OPEN']:
+                self.pos += 1
+                self.collect_open()
                 continue
             if t == K['DATA']:
                 self.pos += 1
@@ -1590,6 +1713,8 @@ class Translator:
                       '_POWER1\n\tBRI(CLB_POW)\n')
         if 'ILLQUAN' in self.used:
             self.lib('CLB_ILLQUAN')
+        if 'FILEDATA' in self.used:
+            self.abort('_FILEDATA', '?FILE DATA ERROR')
         if 'READ' in self.used:
             self.emit(f'_READ\n\tLDD(R0, DATAPTR)\n\tSET(R1, D_0 + {len(self.data)})\n\tCMR(R0, R1)\n'
                       '\tBRL(_READ1)\n')

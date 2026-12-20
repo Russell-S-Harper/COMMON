@@ -260,8 +260,21 @@ Lines are crunched as BASIC V2 does: keywords are found anywhere outside strings
 | `IF ... THEN`, `GOTO`, `GOSUB`, `RETURN`, `ON ... GOTO/GOSUB`, `END`, `STOP` | |
 | `FOR ... TO ... [STEP ...]`, `NEXT [v, ...]` | Each `NEXT` must close the innermost open `FOR` in the program text |
 | `READ`, `DATA`, `RESTORE`, `REM` | `DATA` holds numbers. Reading past the end stops with `?OUT OF DATA ERROR`. |
+| `OPEN lf,8`, `CLOSE lf`, `PRINT#lf`, `INPUT#lf` | Files, as in BASIC V2: see below |
 
 The Commander X16's graphics and sound statements are translated with X16 BASIC's syntax: `SCREEN` (a constant mode, `$80` for graphics), `PSET`, `LINE`, `FRAME`, `RECT` (colour required), `OVAL` and `RING`, `CHAR x,y,c,"text"` (a string in quotes), `PSGINIT`, `PSGFREQ`, `PSGNOTE`, `PSGVOL`, `PSGWAV`, `PSGPAN`, `PSGPLAY` and `PSGCHORD` (with the X16's music language in a string in quotes), and `SLEEP [n]`, which waits n + 1 sixtieths while other jobs run. Time notes with `SLEEP`: a `FOR` loop runs at the interpreter's speed, not BASIC's.
+
+**Files.** As in BASIC V2, `OPEN lf,8` ties logical file `lf`, a constant from 1 to 255, to device 8, the X16's SD card. Then `PRINT#lf` writes to the log (stream `LOG`) and `INPUT#lf` reads the data file (stream `DAT`). The person running the program chooses the files, with `cmn -l` and `-d` (by default `common.log` and `common.dat`), so a program can't name one: `OPEN`'s secondary address and name are ignored, with a warning, and device 8 is the only device. Write `PRINT#` and `INPUT#` without a space before the `#`, as BASIC V2 needs.
+
+    10 OPEN 1,8
+    20 INPUT#1,W,H:IF ST THEN 50
+    30 PRINT#1,"AREA";W*H
+    40 GOTO 20
+    50 CLOSE 1
+
+* **`PRINT#lf[,items]`** writes one log entry, with its timestamp: text, numbers, `CHR$(n)` and `SPC(n)`, separated by `;`. A `,` between items and `TAB(` are translation errors, since a column means little in a log entry. Ending with `;` leaves the entry open for the next `PRINT#`, and printing to the console before it is ended stops the job ("another stream's record is not ended"). An entry is at most 128 bytes, on one line.
+* **`INPUT#lf,v, ...`** reads a line of exactly that many numbers (up to 10) from the data file, with no prompt. `ST` is then 0, or 64 at the end of the file, when the variables are left as they were. Any other line stops the job with `?FILE DATA ERROR`.
+* **`OPEN`** is taken wherever it is in the program, before translating, so a `PRINT#` or `INPUT#` to a file no `OPEN` names is a translation error. `CLOSE` does nothing more: an entry left open is written when the job ends.
 
 Two extensions, not in BASIC V2, pass values between jobs through the shared slots:
 
@@ -274,7 +287,7 @@ Two extensions, not in BASIC V2, pass values between jobs through the shared slo
 
 Not translated, by design: string variables and string functions (strings are read-only), and `PEEK`, `POKE`, `SYS`, `USR` and `WAIT`, which reach memory outside a job's data cells. Anything else not listed is an error too, so a translation is never partial. Numbers are COMMON's: three decimal places and ±2147483.647. A literal that loses digits gets a warning (`3.14159 rounds to 3.142`). Division by zero and overflow are run-time errors.
 
-In `tests/`, a `.bas` file is translated, compiled and run, with its directives in `REM` statements. `#TranslateError text` expects translation to fail, and `#Warning text` names a warning `bas2cas` must give.
+In `tests/`, a `.bas` file is translated, compiled and run, with its directives in `REM` statements (`#Data` and `#ExpectLog` give its data file and the log entries it must write). `#TranslateError text` expects translation to fail, and `#Warning text` names a warning `bas2cas` must give.
 
 `demo/` holds two demos of two BASIC jobs each, sharing values this way: primes found and reported, and scales played while ovals are drawn. Its README says how to try them on an X16.
 

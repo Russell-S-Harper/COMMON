@@ -13,8 +13,9 @@ statements.
                          with none, the input is empty
     #Data text           a line of the data file (stream DAT), in order; with
                          none, there is no data file
-    #ExpectLog text      a log entry (stream LOG) after its timestamp, in order;
-                         with none, there must be no log
+    #ExpectLog text      a log entry (stream LOG) after its timestamp, in order
+                         (with no text, an empty entry); with none, there
+                         must be no log
     #Job file.cas        another program to run as a job, in order, a path
                          relative to tests/
     #Job @file           a job list given to the interpreter with -j
@@ -94,7 +95,7 @@ def check(src):
     compile_error = directives(text, 'CompileError')
     inputs = directives(text, 'Input', optional=True)
     data = directives(text, 'Data', optional=True)
-    expect_log = directives(text, 'ExpectLog')
+    expect_log = directives(text, 'ExpectLog', optional=True)
     library = directives(text, 'Library')
     library = os.path.join(TESTS, library[0]) if library else None
 
