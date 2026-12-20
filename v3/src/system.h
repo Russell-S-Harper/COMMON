@@ -17,7 +17,12 @@ void cmn_close_files(void);
 void cmn_sound(int end);
 
 /* Write what a job that has ended left unwritten: console and ERR bytes,
-   or an unfinished log entry or message, as END would */
+   or an unfinished log entry or message, as END would; and leave the data
+   file to other jobs if this one owned it */
 void cmn_finish(CMN_VM *vm);
+
+/* The job whose turn it is, counting from 1: cmn.c sets it as each turn
+   starts, and the data file's owner is kept by it */
+extern uint8_t cmn_turn;
 
 #endif /* SYSTEM_H */

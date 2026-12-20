@@ -26,8 +26,11 @@ ST to 0, or 64 at the end of the file with the variables unchanged. A bad
 line stops the job with ?FILE DATA ERROR. The person running the program
 chooses the files (cmn -l and -d), so OPEN's secondary address and name
 are ignored, with a warning; device 8 is the only device. OPEN is taken
-wherever it is, before translating, and CLOSE does nothing. A PRINT#
+wherever it is, before translating. A PRINT#
 ending with ';' leaves its entry open for the next PRINT# to that file.
+The data file has one reader at a time: the first job to INPUT# owns it
+until it CLOSEs (SYS(END, DAT)) or ends, and another job's INPUT# waits
+until then.
 
 GET v[,v...] reads a key without waiting (SYS(KEY)): with no string
 variables, v is the key's code, or 0 if none is waiting, where BASIC V2's
@@ -1416,6 +1419,7 @@ class Translator:
                 self.skip_to_end_of_statement()
             elif t == K['CLOSE']:
                 self.file_number()
+                self.emit('\tSYS(END, DAT)\n')
             elif t == K['GET']:
                 self.get_statement()
             elif t == K['IF']:

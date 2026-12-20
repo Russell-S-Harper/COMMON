@@ -281,6 +281,7 @@ int main(int argc, char **argv)
 				continue;
 			cmn_sound(0);
 			job = (CMN_JOB *)cmn_job(j);
+			cmn_turn = (uint8_t)(j + 1);
 #ifndef __CX16__
 			if (tracing) {
 				s = CMN_CONTINUE;

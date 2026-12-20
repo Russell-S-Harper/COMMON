@@ -32,11 +32,13 @@ OPERATIONS = [
     ('ABORT', '', "stop the job; its message is what it has written to ERR"),
     ('TICKS', 'r', 'Rr <- the clock, in sixtieths, 0 to 65535 then 0'),
     ('GET', 'rr', 'Rr <- the next byte of stream Rs; U at the end of input, or for VIA2 when none has '
-                  'arrived; O and U cleared otherwise'),
+                  'arrived; O and U cleared otherwise. DAT has one reader at a time: a job owns it '
+                  'from its first GET on DAT until its END DAT or its end, and meanwhile another '
+                  "job's GET on DAT sets O and leaves Rr alone: try again later"),
     ('PUT', 'rr', 'byte int(Rb), 0-255, to stream Rs'),
     ('PUTS', 'ns', 'the text to stream n'),
     ('END', 'n', "end stream n's record: a log entry or a VIA2 message is written whole; the "
-                 "console's line is shown"),
+                 "console's line is shown; for DAT, the data file is left for other jobs"),
     ('COLUMN', 'r', "Rr <- the console's column"),
     ('DIGITS', 'rr', "push the decimal digits of int(abs(Rv) * 1000) onto the register stack as "
      "character codes, the lowest first, at least one; Rr <- how many"),

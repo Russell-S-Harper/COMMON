@@ -2205,7 +2205,8 @@ ROUTINE(GETN)
 ; the cells are left as they are, which may be partly changed. U is set
 ; at the end of the data or of the console's input, and from VIA2 when
 ; the line hasn't all arrived yet: call again later for the rest. Finish
-; a VIA2 line before reading from another stream.
+; a VIA2 line before reading from another stream. While another job owns
+; the data file (see SYS GET), reading DAT waits for it, a turn at a time.
 ;
 ;	LIB(CLB_GETN)
 ;	SYS(PUTS, CON, 'Width and height? ')
@@ -2234,6 +2235,7 @@ BGN(CLB_GETN)
 	LDD(R7, CLB_GETN_NEG)			; the next decimal's value, R7 1 after '-',
 	LDD(R8, CLB_GETN_LEN)			; R8 the line's length
 _NEXT	SYS(GET, R2, R1)
+	BRO(_BUSY)
 	BRU(_NONE)
 	SET(R9, VIA2)
 	CMR(R1, R9)
@@ -2242,6 +2244,8 @@ _NEXT	SYS(GET, R2, R1)
 	CMR(R2, R9)
 	BRE(_END)
 	BRI(_2)
+_BUSY	SYS(YIELD)			; another job is reading the data file
+	BRI(_NEXT)
 _1	TST(R2)
 	BRZ(_END)
 _2	INR(R8)
