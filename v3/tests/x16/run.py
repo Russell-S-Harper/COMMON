@@ -26,6 +26,10 @@ translated with tools/bas2cas first, they go in REM statements):
                           is recorded with the emulator's -gif
     ; #Screen <text>      once the steps are done, the console must have
                           shown text (the emulator's -echo), e.g. an error
+    ; #DevData <line>     a line of the data file, common.dat, in the
+                          emulator's folder (device 8), in order
+    ; #DevLog <text>      once the steps are done, a log entry, after its
+                          timestamp, in order: common.log must hold these
     ; #Sound <from> <to> <Hz> [left|right]  once the steps are done, the
                           sound from and to those times (seconds from the
                           first sound), on the left channel unless right
@@ -93,6 +97,26 @@ def screen(path):
         if m:
             found.append(m.group(1))
     return found
+
+
+def lines_of(path, name):
+    found = []
+    for line in open(path, encoding="utf-8"):
+        m = re.search(r"(?:;|REM)\s*#%s(?: (.*))?$" % name, line.rstrip("\n"))
+        if m:
+            found.append(m.group(1) or "")
+    return found
+
+
+def check_log(path, wanted):
+    try:
+        with open(path, encoding="latin-1") as f:
+            got = [e.split(" ", 1)[1] if " " in e else "" for e in f.read().rstrip("\n").split("\n")]
+    except OSError:
+        return "no log written"
+    if got != wanted:
+        return "log differs: expected %r, found %r" % (wanted, got)
+    return None
 
 
 def sounds(path):
@@ -226,6 +250,11 @@ def run(test):
         wanted = pixels(test)
         shown = screen(test)
         heard = sounds(test)
+        data = lines_of(test, "DevData")
+        logged = lines_of(test, "DevLog")
+        if data:
+            with open(os.path.join(work, "common.dat"), "w", encoding="latin-1") as f:
+                f.write("".join(line + "\n" for line in data))
         wav = os.path.join(work, "sound.wav")
         gif = os.path.join(work, "screen.gif")
         emu = subprocess.Popen(
@@ -252,7 +281,7 @@ def run(test):
                     return "expected %r, received %r" % (text, got)
         conn.close()
         server.close()
-        if wanted or shown or heard:
+        if wanted or shown or heard or logged:
             # wait for the programs to end: BASIC says READY. after the
             # boot, and after each LOAD and RUN
             deadline = time.time() + TIMEOUT
@@ -274,6 +303,10 @@ def run(test):
                     return "the screen did not show %r" % text
             if heard:
                 err = check_sounds(wav, heard)
+                if err:
+                    return err
+            if logged:
+                err = check_log(os.path.join(work, "common.log"), logged)
                 if err:
                     return err
             if wanted:
