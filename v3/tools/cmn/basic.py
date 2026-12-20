@@ -29,6 +29,12 @@ are ignored, with a warning; device 8 is the only device. OPEN is taken
 wherever it is, before translating, and CLOSE does nothing. A PRINT#
 ending with ';' leaves its entry open for the next PRINT# to that file.
 
+GET v[,v...] reads a key without waiting (SYS(KEY)): with no string
+variables, v is the key's code, or 0 if none is waiting, where BASIC V2's
+numeric GET takes digits only. On the X16 the codes are GETIN's in ISO
+mode: Latin-1 for characters, control codes for RETURN (13), the cursor
+keys and so on. Elsewhere GET reads the console's next byte.
+
 Not translated, by design: string variables (strings are read-only), and
 PEEK, POKE, SYS, USR and WAIT (they reach memory outside the data cells).
 Anything else not listed is an error too, so a translation is never
@@ -1202,6 +1208,17 @@ class Translator:
         self.place(done)
         self.emit('\tSVD(R0, V_ST)\n')
 
+    def get_statement(self):
+        """GET v[,v...]: each a key's code, or 0 if none is waiting."""
+        if self.peek() == ord('#'):
+            self.fail('GET# is not supported: INPUT# reads the data file')
+        while True:
+            n = self.target()
+            self.emit('\tSET(R0, 0)\n\tSYS(KEY, R0)\n')
+            self.store(n, 0, 1)
+            if not self.accept(ord(',')):
+                break
+
     def input_statement(self):
         self.no_space_before_hash('INPUT')
         prompt = ''
@@ -1399,6 +1416,8 @@ class Translator:
                 self.skip_to_end_of_statement()
             elif t == K['CLOSE']:
                 self.file_number()
+            elif t == K['GET']:
+                self.get_statement()
             elif t == K['IF']:
                 self.if_statement(next_label)
                 return

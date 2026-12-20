@@ -26,6 +26,8 @@ translated with tools/bas2cas first, they go in REM statements):
                           is recorded with the emulator's -gif
     ; #Screen <text>      once the steps are done, the console must have
                           shown text (the emulator's -echo), e.g. an error
+    ; #DevKeys <text>     typed after the program's RUN line, so it reaches
+                          the running program as key presses (GET)
     ; #DevData <line>     a line of the data file, common.dat, in the
                           emulator's folder (device 8), in order
     ; #DevLog <text>      once the steps are done, a log entry, after its
@@ -237,6 +239,7 @@ def run(test):
             if any(re.search(r"(?:;|REM)\s*#Resume\b", line) for line in open(prog, encoding="utf-8")):
                 names.insert(0, "-R")
             loader += 'LOAD "CMN.PRG"\nRUN:REM %s\n' % " ".join(names)
+            loader += "".join(lines_of(prog, "DevKeys"))
             steps += directives(prog)
         shutil.copy("bin/CMN.PRG", os.path.join(work, "CMN.PRG"))
         with open(os.path.join(work, "run.bas"), "w") as f:
