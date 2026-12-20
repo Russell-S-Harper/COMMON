@@ -57,6 +57,9 @@ OPERATIONS = [
     ('PLAY', 'rrrr', 'voice v plays f Hz at volume l for d seconds (0: until the next PLAY)'),
     ('BUSY', 'rr', "Rr <- 1 while voice Rv's timed note plays, else 0"),
     ('PAN', 'rr', "voice v's sides from its next PLAY: 1 left, 2 right, 3 both, 0 neither"),
+    ('KEY', 'r', "Rr <- the code of a key pressed, without waiting, as the X16's GETIN gives it; U and "
+                 "Rr unchanged if none is waiting, else O and U cleared. Elsewhere the next byte of "
+                 "the console's input, U at its end"),
 ]
 
 # The results of loading and running: status codes, with their messages.

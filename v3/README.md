@@ -144,6 +144,7 @@ _2	SYS(YIELD)
 | `SYS(ABORT)` | Stop the job. Its message is what it has written to `ERR` and not yet ended with a newline. |
 | `SYS(TICKS, Rr)` | `Rr` ← the clock, in sixtieths of a second, 0 to 65535 and then 0 again. On the X16 it is the KERNAL's clock, counting from when `cmn` started. Elsewhere it is simulated: each reading is a sixtieth later than the one before, the same from one run to the next. |
 | `SYS(GET, Rr, Rs)` | `Rr` ← the next byte of stream `Rs`, clearing O and U. At the end of input U is set. A line ends with LF, CR or CR LF, all read as LF. |
+| `SYS(KEY, Rr)` | `Rr` ← the code of a key pressed, without waiting, clearing O and U. If no key is waiting, U is set and `Rr` is left alone. On the X16 it is the KERNAL's `GETIN` in ISO mode: a character's code, or a control code for RETURN (13), the cursor keys and so on. Elsewhere it is the console's next byte, with U at the end of input. Unlike `GET` on `CON`, which waits for a whole line on the X16 and stops every job meanwhile, `KEY` lets the other jobs run. |
 | `SYS(PUT, Rs, Rb)` | Byte `Rb`, 0–255, to stream `Rs` |
 | `SYS(PUTS, s, 'text')` | The text to stream `s` |
 | `SYS(END, s)` | End stream `s`'s record (see [Streams](#streams)) |
@@ -258,7 +259,8 @@ Lines are crunched as BASIC V2 does: keywords are found anywhere outside strings
 | `SIN COS TAN ATN LOG EXP` | From the library |
 | `DEF FNname(x)=expression`, `FNname(...)` | Each call is translated in place, with the argument worked out once |
 | `PRINT` (`?`), with `;`, `,`, `CHR$(n)`, `SPC(n)` and `TAB(n)` | Each item is written as it is reached, so text printed before an error shows, as in BASIC V2. Numbers print through `CLB_PUTB`; `,` moves to the next zone of 10 columns. |
-| `INPUT ["prompt";] v, ...` | Up to 10 numbers on one line. A bad line prints `?REDO FROM START` and asks again. At the end of input the program ends. |
+| `INPUT ["prompt";] v, ...` | Up to 10 numbers on one line. A bad line prints `?REDO FROM START` and asks again. At the end of input the program ends. On the X16 it waits for RETURN, and the other jobs wait too. |
+| `GET v, ...` | Each variable gets the code of a key pressed, or 0 if none is waiting, without waiting (`SYS(KEY)`), so the other jobs keep running: `10 GET K:IF K=0 THEN 10` waits for a key. With no string variables, `v` is a number, the key's code, where BASIC V2's numeric `GET` takes digits only. On a host, `GET` reads the console's next byte, and gives 0 at the end of input, so a loop waiting for a key there doesn't end. |
 | `IF ... THEN`, `GOTO`, `GOSUB`, `RETURN`, `ON ... GOTO/GOSUB`, `END`, `STOP` | |
 | `FOR ... TO ... [STEP ...]`, `NEXT [v, ...]` | Each `NEXT` must close the innermost open `FOR` in the program text |
 | `READ`, `DATA`, `RESTORE`, `REM` | `DATA` holds numbers. Reading past the end stops with `?OUT OF DATA ERROR`. |

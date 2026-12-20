@@ -27,6 +27,7 @@
 #include <time.h>
 #endif
 #ifdef __CX16__
+#include <cbm.h>
 #include <cx16.h>
 #include <time.h>
 #endif
@@ -305,35 +306,64 @@ static int put(CMN_VM *vm, uint8_t s, uint8_t b)
 	return CMN_CONTINUE;
 }
 
-/* GET: the next byte of stream s into Rr, or U */
+/* before reading the console: the job's prompt, shown */
+static int prompt(CMN_VM *vm)
+{
+	int st;
+
+	if ((st = switch_to(vm, STREAM_CON)) != 0 || (vm->out_len && (st = flush(vm)) != 0))
+		return st;
+	return fflush(stdout) == EOF ? CMN_E_IO : 0;
+}
+
+/*
+	GET: the next byte of stream s into Rr, or U. KEY comes here as the
+	stream KEY_STREAM, which programs can't name (SYS(GET) checks). KEY is a key pressed, without waiting. On the X16 the KERNAL's GETIN
+	gives the next key in the keyboard buffer, or 0 if there is none: in
+	ISO mode a character's code, or a control code for RETURN, the cursor
+	keys and the like. A host has no portable way to read a key without
+	waiting, so there it is the console's next byte.
+*/
+#define KEY_STREAM 0xFF
+
 static int get(CMN_VM *vm, int32_t *r, uint8_t s)
 {
 	FILE *in = stdin;
 	int c;
 
-	if (s == STREAM_VIA2) {
 #ifdef __CX16__
-		c = VIA2_DATA;
+	if (s == STREAM_VIA2 || s == KEY_STREAM) {
+		/* a byte, or U if the device has none */
+		uint8_t b, none = 0xFF;
+
+		if (s == KEY_STREAM) {
+			if ((c = prompt(vm)) != 0)
+				return c;
+			b = cbm_k_getin();
+			none = 0;
+		} else {
+			b = VIA2_DATA;
+		}
 		clear_flags(vm);
-		if (c == 0xFF)
+		if (b == none)
 			vm->f |= F_U;
 		else
-			*r = whole((uint8_t)c);
+			*r = whole(b);
 		return CMN_CONTINUE;
-#else
-		return CMN_E_NO_DEVICE;
-#endif
 	}
+#else
+	if (s == STREAM_VIA2)
+		return CMN_E_NO_DEVICE;
+	if (s == KEY_STREAM)
+		s = STREAM_CON;
+#endif
 	if (s == STREAM_DAT) {
 		if (!data_file && !(data_file = fopen(data_name, CMN_READ)))
 			return CMN_E_DATA_FILE;
 		in = data_file;
 	} else if (s == STREAM_CON) {
-		/* the job's prompt first */
-		if ((c = switch_to(vm, STREAM_CON)) != 0 || (vm->out_len && (c = flush(vm)) != 0))
+		if ((c = prompt(vm)) != 0)
 			return c;
-		if (fflush(stdout) == EOF)
-			return CMN_E_IO;
 	} else {
 		return CMN_E_BAD_STREAM;
 	}
@@ -537,6 +567,8 @@ int cmn_system(CMN_VM *vm, uint8_t op)
 			}
 #endif
 			return CMN_CONTINUE;
+		case SYS_KEY:
+			return get(vm, &r[cmn_reg[0]], KEY_STREAM);
 		case SYS_GET:
 			if ((t = small(r[cmn_reg[1]])) >= STREAMS)
 				return CMN_E_BAD_STREAM;
