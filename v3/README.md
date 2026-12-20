@@ -5,8 +5,10 @@ A small interpreted bytecode language inspired by SWEET16, for the Commander X16
 * **A thin interpreter.** The C interpreter keeps only primitives: the instructions, byte streams, graphics, sound, the clock, shared slots and a few numerical operations. Everything else (number formatting and input, rounding, tabs, the math functions, the X16 BASIC statements) is COMMON code in one library. On the X16 this leaves about 12 KB of low RAM free with cc65's full 2 KB C stack and the error messages built in. v2 had 378 bytes free, with a 1 KB stack and its messages in a separate file.
 * **One library, `lib/common.clb`.** Every routine is COMMON assembly, and a program pulls in only the routines it uses, each once, in its own job.
 * **System operations without strings.** `SYS(PUT, R1, R2)` replaces v2's `EXT(S1, 'CON \eD2')`. Each operation and its operands are bytes, so the interpreter parses no strings at run time.
-* **Host tools in Python.** `bas2cas` translates BASIC to COMMON assembly, and `cas2cbc` assembles it into bytecode. They are ports of v2's `cmbasic` and `cmnc`.
+* **Host tools in Python.** `bas2cas` translates BASIC to COMMON assembly, and `cas2cbc` assembles it into bytecode. They are ports of v2's `cmbasic` and `cmnc`. Since v3.0.2, BASIC also writes the log and reads the data file with `OPEN`, `PRINT#` and `INPUT#`, as in BASIC V2 (see [BASIC](#basic)).
 * **Extensions:** `.bas` BASIC source, `.cas` COMMON assembly, `.clb` COMMON library, `.cbc` COMMON bytecode.
+
+The [latest release](https://github.com/Russell-S-Harper/COMMON/releases) is v3.0.2, with `CMN.PRG` and the demos ready to copy to an X16. v3.0.1 was confirmed working on a real Commander X16; v3.0.2's interpreter differs from it only in the text of one error message. Every release is tested in the X16 emulator and on the cc65 build in sim65.
 
 Numbers are **fixed decimal**: a 32-bit integer holding the value × 1000, so `32889` represents 32.889, and the range is ±2147483.647. The interpreter is C with no integer wider than 32 bits and no floating point. Bytecode is **fully relocatable**: branches are relative, data is addressed by cell index, and strings by offset into a read-only pool.
 
@@ -158,8 +160,8 @@ _2	SYS(YIELD)
 | Stream | Reads | Writes |
 |---|---|---|
 | `CON` | the console's input | the console |
-| `DAT` | the data file, `common.dat` unless `cmn -d` names another, opened on first use | — |
-| `LOG` | — | the log file, `common.log` unless `cmn -l` names another: each record is one entry, a local timestamp (ISO 8601 to the second, with no time zone), a space, the text and a newline, appended and flushed |
+| `DAT` | the data file, `common.dat` unless `cmn -d` names another, opened on first use; BASIC's `INPUT#` | — |
+| `LOG` | — | the log file, `common.log` unless `cmn -l` names another: each record is one entry, a local timestamp (ISO 8601 to the second, with no time zone), a space, the text and a newline, appended and flushed; BASIC's `PRINT#` |
 | `ERR` | — | stderr; the text of an abort's message |
 | `VIA2` | the X16's VIA2 expansion at `$9F10`: U until a byte has arrived (`$FF` means none) | VIA2: each record is one message, its bytes then a 0 byte |
 | `GFX` | — | text on the graphics screen in the KERNAL's 8 × 8 font, at the position and colour `SYS(GPOS, Rx, Ry, Rc)` set (`y` is the baseline), moving right as it goes. A character other than printable ASCII shows as `?`, and UTF-8 continuation bytes are skipped. |
