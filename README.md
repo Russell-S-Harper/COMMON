@@ -12,6 +12,7 @@ COMMON v3 is the current version, running on the [Commander X16](https://www.com
 - one library of routines in COMMON assembly for everything else, from number output and input to the math functions and X16 BASIC’s sound and graphics statements; a program carries only the routines it uses
 - tools in Python: an assembler from COMMON assembly to bytecode, and a translator from Commodore BASIC V2, with the X16’s sound and graphics statements, to COMMON assembly
 - files the BASIC V2 way: `OPEN 1,8`, then `PRINT#1` writes a timestamped log and `INPUT#1` reads a data file, both on device 8; the person running the program chooses the files, so a program can’t name one
+- `GET K` reads a key without waiting, giving its code or 0, so a job can wait for a key while the others keep running
 - strings are read-only, and there are no user functions, by design
 
 ## Why fixed decimal and not integer or floating point
@@ -33,11 +34,11 @@ It takes about 10 seconds. The jobs may be listed in any order: every run starts
 
 See [`v3/demo/`](v3/demo/README.md) for what you’ll see, another demo with sound and graphics, and how they work, and [`v3/README.md`](v3/README.md) for the language, the library, the BASIC translator and building from source.
 
-It has been tested in the emulator, and v3.0.1 on a real Commander X16. The latest release, v3.0.2, adds the file statements in the translator; its interpreter differs from v3.0.1’s only in the text of one error message.
+It has been tested in the emulator, and v3.0.1 on a real Commander X16. v3.0.2 added the file statements in the translator, and its interpreter differed from v3.0.1’s only in the text of one error message. The latest release, v3.0.3, adds `GET`, using the KERNAL’s `GETIN`: it has been tested in the emulator but not yet on real hardware.
 
 ## v3
 
-A rework of v2 that keeps its numbers, BASIC, graphics, sound and tests, and fixes its main problem: v2 put too much into the C interpreter and ran out of memory on the X16. v3 keeps the interpreter to primitives and moves the rest into the library, written in COMMON assembly, so the interpreter is a third smaller, with its error messages built in and about 12 KB of memory to spare. The tools moved from C to Python. Since v3.0.2, BASIC programs can also write a log and read a data file with `OPEN`, `PRINT#` and `INPUT#`.
+A rework of v2 that keeps its numbers, BASIC, graphics, sound and tests, and fixes its main problem: v2 put too much into the C interpreter and ran out of memory on the X16. v3 keeps the interpreter to primitives and moves the rest into the library, written in COMMON assembly, so the interpreter is a third smaller, with its error messages built in and about 12 KB of memory to spare. The tools moved from C to Python. Since v3.0.2, BASIC programs can also write a log and read a data file with `OPEN`, `PRINT#` and `INPUT#`, and since v3.0.3, `GET` reads a key without waiting.
 
 ## v2
 
