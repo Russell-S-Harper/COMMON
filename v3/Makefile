@@ -72,8 +72,9 @@ portable:
 
 # The demos, each two BASIC jobs sharing through SHARE and FETCH, built into
 # bin/ as .CBC files (ready to copy to an X16) and run here: PRIMES and
-# WATCH, then SCALES and OVALS, whose sound and graphics only the X16 has
-DEMOS = primes watch scales ovals
+# WATCH, then SCALES and OVALS, whose sound and graphics only the X16 has;
+# KEYS are referenced in a release
+DEMOS = primes watch scales ovals keys
 demo: $(BIN)/cmn
 	for d in $(DEMOS); do \
 		$(TOOLS)/bas2cas -o $(BIN)/$$d.cas demo/$$d.bas && \
