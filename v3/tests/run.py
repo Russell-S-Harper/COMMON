@@ -13,9 +13,10 @@ statements.
                          with none, the input is empty
     #Data text           a line of the data file (stream DAT), in order; with
                          none, there is no data file
-    #ExpectLog text      a log entry (stream LOG) after its timestamp, in order
-                         (with no text, an empty entry); with none, there
-                         must be no log
+    #ExpectLog text      a log entry (stream LOG) after its timestamp, in order,
+                         starting with the job's number, as "(1) text" ("(1)"
+                         alone is an empty entry; trailing spaces don't
+                         count); with none, there must be no log
     #Job file.cas        another program to run as a job, in order, a path
                          relative to tests/
     #Job @file           a job list given to the interpreter with -j
@@ -170,7 +171,7 @@ def check(src):
             entries = f.read().rstrip('\n').split('\n')
         if any(not TIMESTAMP.match(e) for e in entries):
             problems.append('log entries without a timestamp:\n' + '\n'.join(entries))
-        elif [e.split(' ', 1)[1] for e in entries] != expect_log:
+        elif [e.split(' ', 1)[1].rstrip(' ') for e in entries] != [e.rstrip(' ') for e in expect_log]:
             problems.append('log differs\n--- expected\n' + '\n'.join(expect_log)
                             + '\n--- actual\n' + '\n'.join(e.split(' ', 1)[1] for e in entries))
     elif expect_log:

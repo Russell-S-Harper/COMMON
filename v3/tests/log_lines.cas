@@ -4,7 +4,7 @@ RCD(T)
 	SET(R0, 10)
 	SET(R1, 13)
 	SET(R2, 65)
-	SYS(PUTS, LOG, 'one')	; #ExpectLog one�two�three A
+	SYS(PUTS, LOG, 'one')	; #ExpectLog (1) one�two�three A
 	PSH(R0)
 	PSH(R1)
 	SET(R1, LOG)
@@ -41,6 +41,6 @@ RCD(T)
 	BRS(CLB_PUTC)
 	POP(R1)
 	POP(R0)
-	SYS(END, LOG)					; #ExpectLog 
+	SYS(END, LOG)					; #ExpectLog (1)
 	ESC
 END(T)

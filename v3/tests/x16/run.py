@@ -33,7 +33,8 @@ translated with tools/bas2cas first, they go in REM statements):
     ; #DevLogStart <line> a line common.log holds before the program runs,
                           in order, to check that entries are added to it
     ; #DevLog <text>      once the steps are done, a log entry, after its
-                          timestamp, in order: common.log must hold these
+                          timestamp, in order, starting with the job's
+                          number, as "(1) text": common.log must hold these
     ; #Sound <from> <to> <Hz> [left|right]  once the steps are done, the
                           sound from and to those times (seconds from the
                           first sound), on the left channel unless right

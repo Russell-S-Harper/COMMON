@@ -32,6 +32,9 @@ The data file has one reader at a time: the first job to INPUT# owns it
 until it CLOSEs (SYS(END, DAT)) or ends, and another job's INPUT# waits
 until then, then reads the file from its beginning.
 
+JN is the job's number (SYS(JOB)): 1 for the first job named, 2 for the
+next. Like ST it can be read, not assigned; log entries carry it too.
+
 GET v[,v...] reads a key without waiting (SYS(KEY)): with no string
 variables, v is the key's code, or 0 if none is waiting, where BASIC V2's
 numeric GET takes digits only. On the X16 the codes are GETIN's in ISO
@@ -695,6 +698,8 @@ class Translator:
         k = n.kind
         if k == N_NUM:
             self.emit(f'\tSET(R{d}, {number_text(n.value)})\n')
+        elif k == N_VAR and n.name == 'JN':
+            self.emit(f'\tSYS(JOB, R{d})\n')
         elif k == N_VAR:
             self.use_scalar(n.name)
             self.emit(f'\tLDD(R{d}, {self.cell_label(False, n.name)})\n')
@@ -858,6 +863,8 @@ class Translator:
             self.fail('expected a variable')
         if n.name == 'ST' and n.kind == N_VAR:
             self.fail('ST is set only by FETCH')
+        if n.name == 'JN' and n.kind == N_VAR:
+            self.fail("JN is the job's number: it can be read, not assigned")
         return n
 
     def string(self):
