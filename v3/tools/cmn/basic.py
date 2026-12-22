@@ -30,7 +30,7 @@ wherever it is, before translating. A PRINT#
 ending with ';' leaves its entry open for the next PRINT# to that file.
 The data file has one reader at a time: the first job to INPUT# owns it
 until it CLOSEs (SYS(END, DAT)) or ends, and another job's INPUT# waits
-until then.
+until then, then reads the file from its beginning.
 
 GET v[,v...] reads a key without waiting (SYS(KEY)): with no string
 variables, v is the key's code, or 0 if none is waiting, where BASIC V2's

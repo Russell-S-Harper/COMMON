@@ -30,6 +30,8 @@ translated with tools/bas2cas first, they go in REM statements):
                           the running program as key presses (GET)
     ; #DevData <line>     a line of the data file, common.dat, in the
                           emulator's folder (device 8), in order
+    ; #DevLogStart <line> a line common.log holds before the program runs,
+                          in order, to check that entries are added to it
     ; #DevLog <text>      once the steps are done, a log entry, after its
                           timestamp, in order: common.log must hold these
     ; #Sound <from> <to> <Hz> [left|right]  once the steps are done, the
@@ -258,6 +260,10 @@ def run(test):
         if data:
             with open(os.path.join(work, "common.dat"), "w", encoding="latin-1") as f:
                 f.write("".join(line + "\n" for line in data))
+        start = lines_of(test, "DevLogStart")
+        if start:
+            with open(os.path.join(work, "common.log"), "w", encoding="latin-1") as f:
+                f.write("".join(line + "\n" for line in start))
         wav = os.path.join(work, "sound.wav")
         gif = os.path.join(work, "screen.gif")
         emu = subprocess.Popen(
