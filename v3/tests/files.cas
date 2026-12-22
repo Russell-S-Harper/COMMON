@@ -102,8 +102,8 @@ END(T)
 ; #Data 1000  1.25
 ; #Data   16,0.5
 ; #Expect total 1,265.00
-; #ExpectLog item 2.000 x 3.500 = 7.00
-; #ExpectLog skipped a bad line
-; #ExpectLog item 1000.000 x 1.250 = 1,250.00
-; #ExpectLog item 16.000 x 0.500 = 8.00
-; #ExpectLog total 1,265.00
+; #ExpectLog (1) item 2.000 x 3.500 = 7.00
+; #ExpectLog (1) skipped a bad line
+; #ExpectLog (1) item 1000.000 x 1.250 = 1,250.00
+; #ExpectLog (1) item 16.000 x 0.500 = 8.00
+; #ExpectLog (1) total 1,265.00

@@ -10,13 +10,13 @@ RCD(T)
 	SYS(PUTS, CON, '\n')			; #Expect no newline
 	SYS(PUTS, LOG, 'an entry, ')
 	SYS(PUTS, LOG, 'in parts')
-	SYS(END, LOG)				; #ExpectLog an entry, in parts
-	SYS(END, LOG)				; #ExpectLog 
+	SYS(END, LOG)				; #ExpectLog (1) an entry, in parts
+	SYS(END, LOG)				; #ExpectLog (1)
 	SYS(PUTS, LOG, 'tab	and bell')
 	SET(R0, LOG)
 	SET(R1, 7)
 	SYS(PUT, R0, R1)
-	SYS(END, LOG)				; #ExpectLog tab	and bell?
+	SYS(END, LOG)				; #ExpectLog (1) tab	and bell?
 	SYS(PUTS, CON, 'kept\n')		; #Expect kept
 	ESC
 END(T)

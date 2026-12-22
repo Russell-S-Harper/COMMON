@@ -63,6 +63,8 @@ OPERATIONS = [
     ('KEY', 'r', "Rr <- the code of a key pressed, without waiting, as the X16's GETIN gives it; U and "
                  "Rr unchanged if none is waiting, else O and U cleared. Elsewhere the next byte of "
                  "the console's input, U at its end"),
+    ('JOB', 'r', "Rr <- the job's number: 1 for the first job named when cmn starts, 2 for the next, "
+                 "and so on. Log entries carry it after their timestamp"),
 ]
 
 # The results of loading and running: status codes, with their messages.

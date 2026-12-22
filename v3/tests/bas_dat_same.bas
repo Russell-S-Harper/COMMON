@@ -13,13 +13,13 @@
 130 REM #Data 1.485    1.765
 140 REM #Data 2.118    2.466
 150 REM #Data 3.210    3.608
-160 REM #ExpectLog STARTING
-170 REM #ExpectLog STARTING
-180 REM #ExpectLog AREA 2.621 .
-190 REM #ExpectLog AREA 5.223 .
-200 REM #ExpectLog AREA 11.582 .
-210 REM #ExpectLog DONE
-220 REM #ExpectLog AREA 2.621 .
-230 REM #ExpectLog AREA 5.223 .
-240 REM #ExpectLog AREA 11.582 .
-250 REM #ExpectLog DONE
+160 REM #ExpectLog (1) STARTING
+170 REM #ExpectLog (2) STARTING
+180 REM #ExpectLog (1) AREA 2.621 .
+190 REM #ExpectLog (1) AREA 5.223 .
+200 REM #ExpectLog (1) AREA 11.582 .
+210 REM #ExpectLog (1) DONE
+220 REM #ExpectLog (2) AREA 2.621 .
+230 REM #ExpectLog (2) AREA 5.223 .
+240 REM #ExpectLog (2) AREA 11.582 .
+250 REM #ExpectLog (2) DONE

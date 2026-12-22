@@ -257,7 +257,7 @@ static void timestamp(char *buf)
 /* END: write stream s's record whole */
 static int end(CMN_VM *vm, uint8_t s)
 {
-	char stamp[21];
+	static char stamp[26];
 	int st;
 	uint8_t i;
 
@@ -277,6 +277,15 @@ static int end(CMN_VM *vm, uint8_t s)
 			return CMN_E_LOG_FILE;
 		/* after switch_to, any bytes kept are the entry's */
 		timestamp(stamp);
+		/* then the job's number, as "(2) " */
+		stamp[20] = '(';
+		if (cmn_turn < 10) {
+			stamp[21] = (char)('0' + cmn_turn);
+			memcpy(stamp + 22, ") ", 3);
+		} else {
+			two(stamp + 21, cmn_turn);
+			memcpy(stamp + 23, ") ", 3);
+		}
 		if (fputs(stamp, log_file) == EOF
 				|| fwrite(vm->out, 1, vm->out_len, log_file) != vm->out_len
 				|| putc('\n', log_file) == EOF || fflush(log_file) == EOF)
@@ -619,6 +628,9 @@ int cmn_system(CMN_VM *vm, uint8_t op)
 				r[cmn_reg[0]] = (int32_t)ticks++ * CMN_SCALE;
 			}
 #endif
+			return CMN_CONTINUE;
+		case SYS_JOB:
+			r[cmn_reg[0]] = whole(cmn_turn);
 			return CMN_CONTINUE;
 		case SYS_KEY:
 			return get(vm, &r[cmn_reg[0]], KEY_STREAM);

@@ -47,6 +47,7 @@ On the X16, copy `bin/CMN.PRG` and the `.cbc` files to the SD card, then `LOAD "
 
 - **Memory:** each job has a block of 8192 bytes to itself. On the X16 that's one bank of extended memory, so up to 63 jobs fit in a 512K machine (bank 0 is the KERNAL's), and main RAM is left to the interpreter. Elsewhere it's memory from `malloc`, with the same size and layout, so a program fits in a job on every target or on none.
 - **Job size:** the first 1536 bytes of a block hold the job's state (registers, stacks, output not yet written), leaving 6656 bytes for the program. A program needs its file size, rounded up to a multiple of 4, plus 4 bytes per data cell. `cas2cbc` rejects a program that needs more ("program too large for a job"). A program too large for one job is split into several, which pass values on through the [shared slots](#shared-slots).
+- **Job numbers:** jobs are numbered in the order they're named, lists included, from 1. `SYS(JOB, Rr)` gives a job its number (`JN` in BASIC), and each log entry carries the number of the job that wrote it.
 - **Job lists:** `-j file` names a file listing jobs one per line, at most 39 characters each, and may appear more than once. Blank lines and lines starting with `;` are skipped. A BASIC line on the X16 holds 80 characters, so a list is how to run more than a few jobs there.
 - **Loading:** every job is loaded before any runs. A file that can't be read or loaded stops `cmn` with status 1.
 - **Turns:** the jobs take turns in the order given. A turn ends after 64 instructions (`CMN_SLICE`), or early at `SYS(YIELD)`. Neither program has to cooperate. Jobs are deterministic: the same programs and input give the same interleaving.
@@ -144,6 +145,7 @@ _2	SYS(YIELD)
 | `SYS(ABORT)` | Stop the job. Its message is what it has written to `ERR` and not yet ended with a newline. |
 | `SYS(TICKS, Rr)` | `Rr` ← the clock, in sixtieths of a second, 0 to 65535 and then 0 again. On the X16 it is the KERNAL's clock, counting from when `cmn` started. Elsewhere it is simulated: each reading is a sixtieth later than the one before, the same from one run to the next. |
 | `SYS(GET, Rr, Rs)` | `Rr` ← the next byte of stream `Rs`, clearing O and U. At the end of input U is set. A line ends with LF, CR or CR LF, all read as LF. `DAT` has one reader at a time, so jobs can't split a line between them: a job owns it from its first `GET` on `DAT` until its `SYS(END, DAT)` or its end, when the file is closed, so the next job to read it starts at its beginning. Meanwhile another job's `GET` on `DAT` sets O and leaves `Rr` alone, and the job should try again later, as `CLB_GETN` does, a turn at a time. |
+| `SYS(JOB, Rr)` | `Rr` ← the job's number: 1 for the first job named, 2 for the next, and so on |
 | `SYS(KEY, Rr)` | `Rr` ← the code of a key pressed, without waiting, clearing O and U. If no key is waiting, U is set and `Rr` is left alone. On the X16 it is the KERNAL's `GETIN` in ISO mode: a character's code, or a control code for RETURN (13), the cursor keys and so on. Elsewhere it is the console's next byte, with U at the end of input. Unlike `GET` on `CON`, which waits for a whole line on the X16 and stops every job meanwhile, `KEY` lets the other jobs run. |
 | `SYS(PUT, Rs, Rb)` | Byte `Rb`, 0–255, to stream `Rs` |
 | `SYS(PUTS, s, 'text')` | The text to stream `s` |
@@ -162,7 +164,7 @@ _2	SYS(YIELD)
 |---|---|---|
 | `CON` | the console's input | the console |
 | `DAT` | the data file, `common.dat` unless `cmn -d` names another, opened on first use; one job reads it at a time (see `SYS(GET)`); BASIC's `INPUT#` | — |
-| `LOG` | — | the log file, `common.log` unless `cmn -l` names another: each record is one entry, a local timestamp (ISO 8601 to the second, with no time zone), a space, the text and a newline, appended and flushed; BASIC's `PRINT#` |
+| `LOG` | — | the log file, `common.log` unless `cmn -l` names another: each record is one entry, a local timestamp (ISO 8601 to the second, with no time zone), a space, the job's number in parentheses, a space, the text and a newline, as in `2026-12-22T08:29:26 (2) AREA 2.621`, appended and flushed; BASIC's `PRINT#` |
 | `ERR` | — | stderr; the text of an abort's message |
 | `VIA2` | the X16's VIA2 expansion at `$9F10`: U until a byte has arrived (`$FF` means none) | VIA2: each record is one message, its bytes then a 0 byte |
 | `GFX` | — | text on the graphics screen in the KERNAL's 8 × 8 font, at the position and colour `SYS(GPOS, Rx, Ry, Rc)` set (`y` is the baseline), moving right as it goes. A character other than printable ASCII shows as `?`, and UTF-8 continuation bytes are skipped. |
@@ -286,12 +288,13 @@ Two extensions, not in BASIC V2, pass values between jobs through the shared slo
 |---|---|
 | `SHARE "TAG"[,value,...]` | leaves up to 10 values under the tag |
 | `FETCH "TAG"[,var,...]` | reads them back. `ST` is 0 if they were read and 64 if the tag hasn't been shared yet, and the variables are then unchanged. `ST` can be read, not assigned. |
+| `JN` | the job's number, 1 for the first job named, 2 for the next, and so on: the same number as in the job's log entries. Like `ST`, it can be read, not assigned. |
 
 `bas2cas` turns a tag into slots with a hash: its CRC-32 picks a first slot, which holds a check made of the hash and the count, and the values follow. A `FETCH` whose check differs, because the count differs or another tag took the slot, stops with `?FETCH MISMATCH ERROR`. Tags whose slots overlap in one program are a translation error. Programs only need to agree on the tag. Every run starts with nothing shared, so the jobs may be listed in any order; with `-R`, a program can fetch what an earlier run shared and carry on from there.
 
 Not translated, by design: string variables and string functions (strings are read-only), and `PEEK`, `POKE`, `SYS`, `USR` and `WAIT`, which reach memory outside a job's data cells. Anything else not listed is an error too, so a translation is never partial. Numbers are COMMON's: three decimal places and ±2147483.647. A literal that loses digits gets a warning (`3.14159 rounds to 3.142`). Division by zero and overflow are run-time errors.
 
-In `tests/`, a `.bas` file is translated, compiled and run, with its directives in `REM` statements (`#Data` and `#ExpectLog` give its data file and the log entries it must write). `#TranslateError text` expects translation to fail, and `#Warning text` names a warning `bas2cas` must give.
+In `tests/`, a `.bas` file is translated, compiled and run, with its directives in `REM` statements (`#Data` and `#ExpectLog` give its data file and the log entries it must write, each starting with the job's number, as in `(1) TOTAL 5 ITEMS`). `#TranslateError text` expects translation to fail, and `#Warning text` names a warning `bas2cas` must give.
 
 `demo/` holds two demos of two BASIC jobs each, sharing values this way: primes found and reported, and scales played while ovals are drawn. Its README says how to try them on an X16.
 
