@@ -34,7 +34,7 @@ It takes about 10 seconds. The jobs may be listed in any order: every run starts
 
 See [`v3/demo/`](v3/demo/README.md) for what you’ll see, another demo with sound and graphics, and how they work, and [`v3/README.md`](v3/README.md) for the language, the library, the BASIC translator and building from source.
 
-It has been tested in the emulator, and v3.0.1 on a real Commander X16. v3.0.2 added the file statements in the translator, and its interpreter differed from v3.0.1’s only in the text of one error message. v3.0.3 added `GET`, using the KERNAL’s `GETIN`, and the latest release, v3.0.4, lets one job at a time read the data file, so jobs can’t split its lines between them. Both have been tested in the emulator but not yet on real hardware.
+It has been tested in the emulator, and v3.0.1 on a real Commander X16. v3.0.2 added the file statements in the translator, and its interpreter differed from v3.0.1’s only in the text of one error message. v3.0.3 added `GET`, using the KERNAL’s `GETIN`, v3.0.4 lets one job at a time read the data file, so jobs can’t split its lines between them, and the latest release, v3.0.5, adds `JN`, the job’s number, also shown in every log entry, and fixes writing to an existing log and reading the data file again. These have been tested in the emulator but not yet on real hardware.
 
 ## v3
 

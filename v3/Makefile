@@ -70,11 +70,12 @@ testx16: $(BIN)/CMN.PRG
 portable:
 	! grep -nE '\b(long long|int64_t|uint64_t|double|float)\b' $(SRC)/*.c $(SRC)/*.h
 
-# The demos, each two BASIC jobs sharing through SHARE and FETCH, built into
-# bin/ as .CBC files (ready to copy to an X16) and run here: PRIMES and
-# WATCH, then SCALES and OVALS, whose sound and graphics only the X16 has;
-# KEYS are referenced in a release
-DEMOS = primes watch scales ovals keys read-1 read-2
+# The demos, built into bin/ as .CBC files (ready to copy to an X16) and
+# run here: PRIMES and WATCH, then SCALES and OVALS, whose sound and
+# graphics only the X16 has, each two jobs sharing through SHARE and FETCH;
+# then READ as two jobs taking turns at demo/common.dat, logging to
+# bin/read.log. KEYS, for trying GET on an X16, needs its keyboard
+DEMOS = primes watch scales ovals keys read
 demo: $(BIN)/cmn
 	for d in $(DEMOS); do \
 		$(TOOLS)/bas2cas -o $(BIN)/$$d.cas demo/$$d.bas && \
@@ -82,6 +83,7 @@ demo: $(BIN)/cmn
 	done
 	$(BIN)/cmn $(BIN)/PRIMES.CBC $(BIN)/WATCH.CBC
 	$(BIN)/cmn $(BIN)/SCALES.CBC $(BIN)/OVALS.CBC
+	$(BIN)/cmn -d demo/common.dat -l $(BIN)/read.log $(BIN)/READ.CBC $(BIN)/READ.CBC
 
 clean:
 	rm -rf $(BIN) tests/*.cbc tests/parts/*.cbc

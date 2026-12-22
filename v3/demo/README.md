@@ -1,6 +1,6 @@
 # COMMON demos: BASIC jobs side by side
 
-There are two demos, each of two BASIC programs that run **at the same time** on the Commander X16, each as a job in its own 8K bank of extended memory. The interpreter gives each job a turn of 64 instructions, then switches to the next: preemptive time-slicing in the spirit of the Commodore Amiga. Neither program has to cooperate.
+There are three demos of BASIC programs that run **at the same time** on the Commander X16, each as a job in its own 8K bank of extended memory. The interpreter gives each job a turn of 64 instructions, then switches to the next: preemptive time-slicing in the spirit of the Commodore Amiga. Neither program has to cooperate.
 
 The BASIC is translated to COMMON bytecode, a small interpreted instruction set in the style of Wozniak's SWEET16, with numbers in fixed decimal (three places).
 
@@ -45,9 +45,28 @@ The text stays on top of the graphics. It takes about 25 seconds:
 
 The frequencies print in whole hertz. With three decimal places, 2^(−9/12) is .595 rather than .5946, so 440 times it is a fifth of a hertz out, about a hundredth of a semitone: too little to hear.
 
+## Read: one program as two jobs, taking turns at a file
+
+`read.bas` reads pairs of numbers from the data file, `common.dat`, and logs each pair's area to `common.log`. Run it twice at once:
+
+    RUN:REM READ.CBC READ.CBC
+
+One job reads the data file at a time, so the second job's `INPUT#` waits until the first `CLOSE`s it, then reads it from the start. Neither job has to know about the other. `JN` is each job's number, and each log entry carries it after its timestamp:
+
+    READ 1 STARTED
+    READ 2 STARTED
+    READ 1 AREA 2.621
+    ...
+    READ 1 DONE
+    READ 2 AREA 2.621
+    ...
+    READ 2 DONE
+
+and in the log, `2026-12-22T09:15:02 (2) AREA 2.621` and so on. `demo/common.dat` holds the five pairs it reads: copy it to the SD card too.
+
 ## Running them on an X16
 
-You need `CMN.PRG` (the interpreter) and the demo's `.CBC` files, from the [latest release](https://github.com/Russell-S-Harper/COMMON/releases), v3.0.4, or built as below. v3.0.1 was confirmed working on a real Commander X16, and v3.0.2's interpreter differed from it only in the text of one error message. v3.0.3 added `GET`, with the KERNAL's `GETIN`, and v3.0.4 lets one job at a time read the data file; neither has yet been tried on real hardware, and the demos use neither. Copy them to the SD card, then:
+You need `CMN.PRG` (the interpreter) and the demo's `.CBC` files, from the [latest release](https://github.com/Russell-S-Harper/COMMON/releases), v3.0.5, or built as below. v3.0.1 was confirmed working on a real Commander X16, and v3.0.2's interpreter differed from it only in the text of one error message. v3.0.3 added `GET`, v3.0.4 lets one job at a time read the data file, and v3.0.5 adds `JN` and fixes writing to an existing log and reading the data file again; these haven't yet been tried on real hardware. Copy them to the SD card, then:
 
     LOAD "CMN.PRG"
     RUN:REM PRIMES.CBC WATCH.CBC
@@ -69,10 +88,10 @@ The demos don't need it, since `PRIMES` and `SCALES` share fresh values as soon 
 
 On Linux, from `v3/`:
 
-    make demo        # translates and compiles into bin/, then runs both demos here (without sound or graphics)
+    make demo        # translates and compiles into bin/, then runs the demos here (without sound or graphics)
     make cx16        # bin/CMN.PRG (needs cc65)
 
-`make demo` writes `bin/PRIMES.CBC`, `bin/WATCH.CBC`, `bin/SCALES.CBC` and `bin/OVALS.CBC`, and the translated COMMON assembly in `bin/primes.cas` and so on, where each BASIC line is followed by the code it became. Step by step:
+`make demo` writes `bin/PRIMES.CBC`, `bin/WATCH.CBC`, `bin/SCALES.CBC`, `bin/OVALS.CBC`, `bin/KEYS.CBC` and `bin/READ.CBC`, and the translated COMMON assembly in `bin/primes.cas` and so on, where each BASIC line is followed by the code it became. Step by step:
 
     tools/bas2cas demo/primes.bas                 # BASIC to COMMON assembly: demo/primes.cas
     tools/cas2cbc -o PRIMES.CBC demo/primes.cas   # to bytecode, with the library routines it uses
