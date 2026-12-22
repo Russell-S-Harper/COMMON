@@ -36,17 +36,31 @@
 #include "system.h"
 
 static const char *log_name = "common.log", *data_name = "common.dat";
+#ifdef __CX16__
+/* the log's name for appending, with its type: cc65 adds only ",a",
+   which CBM DOS takes as the type, so an existing log can't be written */
+static char log_append[24];
+#define LOG_APPEND (*log_append ? log_append : log_name)
+#else
+#define LOG_APPEND log_name
+#endif
 static FILE *log_file, *data_file;
 /* the job whose turn it is, counting from 1, and the job that owns the
    data file, 0 if none does */
 uint8_t cmn_turn;
 static uint8_t dat_owner;
 
-/* the data file, free for other jobs if this job owned it */
+/* the data file, free for other jobs if this job owned it, and closed,
+   so that the next job to read it starts at its beginning */
 static void dat_free(void)
 {
-	if (dat_owner == cmn_turn)
+	if (dat_owner == cmn_turn) {
 		dat_owner = 0;
+		if (data_file) {
+			fclose(data_file);
+			data_file = 0;
+		}
+	}
 }
 
 /* The console's column, for COLUMN: characters since the last newline
@@ -64,6 +78,18 @@ void cmn_files(const char *log, const char *data)
 		log_name = log;
 	if (data)
 		data_name = data;
+#ifdef __CX16__
+	{
+		size_t n = strlen(log_name);
+
+		if (n + 3 <= sizeof(log_append)) {
+			memcpy(log_append, log_name, n);
+			log_append[n] = ',';
+			log_append[n + 1] = 0x53;	/* PETSCII s: sequential */
+			log_append[n + 2] = 0;
+		}
+	}
+#endif
 }
 
 void cmn_close_files(void)
@@ -246,7 +272,7 @@ static int end(CMN_VM *vm, uint8_t s)
 	if (s == STREAM_LOG) {
 		/* CBM DOS appends only to a file that exists, so create it if
 		   need be */
-		if (!log_file && !(log_file = fopen(log_name, CMN_APPEND))
+		if (!log_file && !(log_file = fopen(LOG_APPEND, CMN_APPEND))
 				&& !(log_file = fopen(log_name, CMN_WRITE)))
 			return CMN_E_LOG_FILE;
 		/* after switch_to, any bytes kept are the entry's */
@@ -382,8 +408,11 @@ static int get(CMN_VM *vm, int32_t *r, uint8_t s)
 			}
 			dat_owner = cmn_turn;
 		}
-		if (!data_file && !(data_file = fopen(data_name, CMN_READ)))
-			return CMN_E_DATA_FILE;
+		if (!data_file) {
+			if (!(data_file = fopen(data_name, CMN_READ)))
+				return CMN_E_DATA_FILE;
+			after_cr[STREAM_DAT] = 0;
+		}
 		in = data_file;
 	} else if (s == STREAM_CON) {
 		if ((c = prompt(vm)) != 0)
