@@ -74,7 +74,7 @@ portable:
 # bin/ as .CBC files (ready to copy to an X16) and run here: PRIMES and
 # WATCH, then SCALES and OVALS, whose sound and graphics only the X16 has;
 # KEYS are referenced in a release
-DEMOS = primes watch scales ovals keys
+DEMOS = primes watch scales ovals keys read-1 read-2
 demo: $(BIN)/cmn
 	for d in $(DEMOS); do \
 		$(TOOLS)/bas2cas -o $(BIN)/$$d.cas demo/$$d.bas && \
