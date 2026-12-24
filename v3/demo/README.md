@@ -65,7 +65,7 @@ and in the log, `2026-12-22T09:15:02 (2) AREA 2.621` and so on. `demo/common.dat
 
 ## Running them on an X16
 
-You need `CMN.PRG` (the interpreter) and the demo's `.CBC` files, from the [latest release](https://github.com/Russell-S-Harper/COMMON/releases), v3.0.6, or built as below. v3.0.1 was confirmed working on a real Commander X16, and v3.0.2's interpreter differed from it only in the text of one error message. v3.0.3 added `GET`, v3.0.4 lets one job at a time read the data file, v3.0.5 adds `JN` and fixes writing to an existing log and reading the data file again, and v3.0.6 lets up to four jobs read the data file at once and adds tabs in `PRINT#` and the bell; these haven't yet been tried on real hardware. Copy them to the SD card, then:
+You need `CMN.PRG` (the interpreter) and the demo's `.CBC` files, from the [latest release](https://github.com/Russell-S-Harper/COMMON/releases), v3.0.7, or built as below. v3.0.1 was confirmed working on a real Commander X16, and v3.0.2's interpreter differed from it only in the text of one error message. v3.0.3 added `GET`, v3.0.4 lets one job at a time read the data file, v3.0.5 adds `JN` and fixes writing to an existing log and reading the data file again, v3.0.6 lets up to four jobs read the data file at once and adds tabs in `PRINT#` and the bell, and v3.0.7 lets timed notes finish when a run ends; these haven't yet been tried on real hardware. Copy them to the SD card, then:
 
     LOAD "CMN.PRG"
     RUN:REM PRIMES.CBC WATCH.CBC
