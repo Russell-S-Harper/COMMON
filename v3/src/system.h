@@ -12,8 +12,10 @@ void cmn_files(const char *log, const char *data);
 extern uint8_t cmn_resume;
 void cmn_close_files(void);
 
-/* End the notes whose time is up, or with end, silence every voice if
-   any was played; call between turns, and with end when all jobs have */
+/* End the notes whose time is up; or with end, if any voice was played,
+   silence the notes with no duration, wait for the others to finish,
+   then silence every voice. Call between turns, and with end when all
+   jobs have */
 void cmn_sound(int end);
 
 /* Write what a job that has ended left unwritten: console and ERR bytes,

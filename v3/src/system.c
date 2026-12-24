@@ -586,6 +586,17 @@ void cmn_sound(int end)
 
 	if (!(end ? played : timed))
 		return;
+	/* at the end, the notes with no duration stop at once, and the
+	   others finish first */
+	if (end) {
+		for (v = 0; v < VOICES; ++v)
+			if (!note_length[v]) {
+				psg(4 * v + 2);
+				VERA.data0 = 0;
+			}
+		while (timed)
+			cmn_sound(0);
+	}
 	now = (uint16_t)clock();
 	timed = 0;
 	for (v = 0; v < VOICES; ++v) {
