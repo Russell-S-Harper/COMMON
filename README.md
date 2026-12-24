@@ -11,7 +11,7 @@ COMMON v3 is the current version, running on the [Commander X16](https://www.com
 - a thin interpreter in portable C, with nothing wider than 32 bits, built for the X16 with cc65: its system operations are primitives for streams, graphics, PSG sound, the clock and the shared slots
 - one library of routines in COMMON assembly for everything else, from number output and input to the math functions and X16 BASIC’s sound and graphics statements; a program carries only the routines it uses
 - tools in Python: an assembler from COMMON assembly to bytecode, and a translator from Commodore BASIC V2, with the X16’s sound and graphics statements, to COMMON assembly
-- files the BASIC V2 way: `OPEN 1,8`, then `PRINT#1` writes a timestamped log and `INPUT#1` reads a data file, both on device 8; the person running the program chooses the files, so a program can’t name one, and one job at a time reads the data file, the others waiting until it closes it
+- files the BASIC V2 way: `OPEN 1,8`, then `PRINT#1` writes a timestamped log and `INPUT#1` reads a data file, both on device 8; the person running the program chooses the files, so a program can’t name one, and up to four jobs read the data file at once, each from its beginning; `,` in `PRINT#` writes a tab, and `CHR$(7)` rings a short chime
 - `GET K` reads a key without waiting, giving its code or 0, so a job can wait for a key while the others keep running
 - strings are read-only, and there are no user functions, by design
 
@@ -34,7 +34,7 @@ It takes about 10 seconds. The jobs may be listed in any order: every run starts
 
 See [`v3/demo/`](v3/demo/README.md) for what you’ll see, another demo with sound and graphics, and how they work, and [`v3/README.md`](v3/README.md) for the language, the library, the BASIC translator and building from source.
 
-It has been tested in the emulator, and v3.0.1 on a real Commander X16. v3.0.2 added the file statements in the translator, and its interpreter differed from v3.0.1’s only in the text of one error message. v3.0.3 added `GET`, using the KERNAL’s `GETIN`, v3.0.4 lets one job at a time read the data file, so jobs can’t split its lines between them, and the latest release, v3.0.5, adds `JN`, the job’s number, also shown in every log entry, and fixes writing to an existing log and reading the data file again. These have been tested in the emulator but not yet on real hardware.
+It has been tested in the emulator, and v3.0.1 on a real Commander X16. v3.0.2 added the file statements in the translator, and its interpreter differed from v3.0.1’s only in the text of one error message. v3.0.3 added `GET`, using the KERNAL’s `GETIN`, v3.0.4 lets one job at a time read the data file, so jobs can’t split its lines between them, v3.0.5 adds `JN`, the job’s number, also shown in every log entry, and fixes writing to an existing log and reading the data file again, and the latest release, v3.0.6, lets up to four jobs read the data file at once, writes a tab for a `,` in `PRINT#` and rings a chime for `CHR$(7)`. These have been tested in the emulator but not yet on real hardware.
 
 ## v3
 

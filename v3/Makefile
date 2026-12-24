@@ -73,7 +73,7 @@ portable:
 # The demos, built into bin/ as .CBC files (ready to copy to an X16) and
 # run here: PRIMES and WATCH, then SCALES and OVALS, whose sound and
 # graphics only the X16 has, each two jobs sharing through SHARE and FETCH;
-# then READ as two jobs taking turns at demo/common.dat, logging to
+# then READ as two jobs reading demo/common.dat together, logging to
 # bin/read.log. KEYS, for trying GET on an X16, needs its keyboard
 DEMOS = primes watch scales ovals keys read
 demo: $(BIN)/cmn
