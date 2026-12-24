@@ -44,23 +44,34 @@ static char log_append[24];
 #else
 #define LOG_APPEND log_name
 #endif
-static FILE *log_file, *data_file;
-/* the job whose turn it is, counting from 1, and the job that owns the
-   data file, 0 if none does */
+static FILE *log_file;
+/* the job whose turn it is, counting from 1 */
 uint8_t cmn_turn;
-static uint8_t dat_owner;
 
-/* the data file, free for other jobs if this job owned it, and closed,
-   so that the next job to read it starts at its beginning */
+/*
+	The data file's readers: each job reading it has its own handle, so
+	it reads the file from its beginning, at its own pace, and jobs can't
+	split each other's lines. cc65 gives each open file its own channel.
+	It has 8 files, 3 of them the console's, and the log takes one, so up
+	to DAT_READERS jobs read at once; another job waits until one of them
+	ends or CLOSEs. A slot's job is 0 when it's free.
+*/
+#define DAT_READERS	4
+static uint8_t dat_job[DAT_READERS];
+static FILE *dat_file[DAT_READERS];
+/* whether a reader's last byte was a CR */
+static uint8_t dat_cr[DAT_READERS];
+
+/* this job's reader, closed and free for another job */
 static void dat_free(void)
 {
-	if (dat_owner == cmn_turn) {
-		dat_owner = 0;
-		if (data_file) {
-			fclose(data_file);
-			data_file = 0;
+	uint8_t i;
+
+	for (i = 0; i < DAT_READERS; ++i)
+		if (dat_job[i] == cmn_turn) {
+			dat_job[i] = 0;
+			fclose(dat_file[i]);
 		}
-	}
 }
 
 /* The console's column, for COLUMN: characters since the last newline
@@ -68,9 +79,9 @@ static void dat_free(void)
    shares it, as they share the screen. */
 static uint16_t column;
 
-/* Whether the last byte read from the console [0] or the data file [1]
-   was a CR, so that a LF right after it belongs to the same line end */
-static uint8_t after_cr[2];
+/* Whether the last byte read from the console was a CR, so that a LF
+   right after it belongs to the same line end */
+static uint8_t con_cr;
 
 void cmn_files(const char *log, const char *data)
 {
@@ -94,11 +105,16 @@ void cmn_files(const char *log, const char *data)
 
 void cmn_close_files(void)
 {
+	uint8_t i;
+
 	if (log_file)
 		fclose(log_file);
-	if (data_file)
-		fclose(data_file);
-	log_file = data_file = 0;
+	log_file = 0;
+	for (i = 0; i < DAT_READERS; ++i)
+		if (dat_job[i]) {
+			dat_job[i] = 0;
+			fclose(dat_file[i]);
+		}
 }
 
 static void clear_flags(CMN_VM *vm)
@@ -379,6 +395,7 @@ static int prompt(CMN_VM *vm)
 static int get(CMN_VM *vm, int32_t *r, uint8_t s)
 {
 	FILE *in = stdin;
+	uint8_t *cr = &con_cr, i;
 	int c;
 
 #ifdef __CX16__
@@ -408,21 +425,25 @@ static int get(CMN_VM *vm, int32_t *r, uint8_t s)
 		s = STREAM_CON;
 #endif
 	if (s == STREAM_DAT) {
-		/* one reader at a time, so jobs can't split a line: another
-		   job's reading gives O, and the job tries again later */
-		if (dat_owner != cmn_turn) {
-			if (dat_owner) {
+		/* this job's reader, or a free one, opened at the file's
+		   beginning; if every one is taken, O, and the job tries
+		   again later */
+		for (i = 0; i < DAT_READERS && dat_job[i] != cmn_turn; ++i)
+			;
+		if (i == DAT_READERS) {
+			for (i = 0; i < DAT_READERS && dat_job[i]; ++i)
+				;
+			if (i == DAT_READERS) {
 				vm->f = (uint8_t)((vm->f & ~F_U) | F_O);
 				return CMN_CONTINUE;
 			}
-			dat_owner = cmn_turn;
-		}
-		if (!data_file) {
-			if (!(data_file = fopen(data_name, CMN_READ)))
+			if (!(dat_file[i] = fopen(data_name, CMN_READ)))
 				return CMN_E_DATA_FILE;
-			after_cr[STREAM_DAT] = 0;
+			dat_job[i] = cmn_turn;
+			dat_cr[i] = 0;
 		}
-		in = data_file;
+		in = dat_file[i];
+		cr = &dat_cr[i];
 	} else if (s == STREAM_CON) {
 		if ((c = prompt(vm)) != 0)
 			return c;
@@ -431,9 +452,9 @@ static int get(CMN_VM *vm, int32_t *r, uint8_t s)
 	}
 	/* a line ends with LF, CR or CR LF, which all read as LF */
 	c = getc(in);
-	if (c == '\n' && after_cr[s])
+	if (c == '\n' && *cr)
 		c = getc(in);
-	after_cr[s] = c == '\r';
+	*cr = c == '\r';
 	clear_flags(vm);
 	if (c == EOF) {
 		if (ferror(in))

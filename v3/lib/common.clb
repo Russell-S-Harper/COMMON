@@ -1041,6 +1041,31 @@ _1	SYS(TONE, R0, R1, R2)
 END(CLB_PSGINIT)
 END(_PSGINIT)
 
+ROUTINE(BELL)
+; the bell, CHR$(7) in a PRINT (bas2cas translates it to this)
+;
+;	LIB(CLB_BELL)
+;	BRS(CLB_BELL)			; a chime
+;
+; A short chime: voice 15 plays a triangle wave at 1046.5 Hz (C in
+; octave 6) for 0.15 seconds. SYS(PLAY) ends the note by itself, so
+; neither this job nor any other waits for it. It leaves voice 15 a
+; triangle wave, so a program playing voice 15 sets its waveform again.
+; R0-R3 are used, and R4-R9 kept.
+
+RCD(_BELL)
+BGN(CLB_BELL)
+	SET(R0, 15)
+	SET(R1, 2)			; a triangle wave
+	SET(R2, 63)
+	SYS(TONE, R0, R1, R2)
+	SET(R1, 1046.502)
+	SET(R3, 0.15)
+	SYS(PLAY, R0, R1, R2, R3)
+	RTN
+END(CLB_BELL)
+END(_BELL)
+
 ROUTINE(ILLQUAN)
 ; CLB_ILLQUAN stops the job with ?ILLEGAL QUANTITY ERROR, as BASIC does
 ; for a value out of range: branch to it
@@ -2205,8 +2230,8 @@ ROUTINE(GETN)
 ; the cells are left as they are, which may be partly changed. U is set
 ; at the end of the data or of the console's input, and from VIA2 when
 ; the line hasn't all arrived yet: call again later for the rest. Finish
-; a VIA2 line before reading from another stream. While another job owns
-; the data file (see SYS GET), reading DAT waits for it, a turn at a time.
+; a VIA2 line before reading from another stream. While 4 other jobs are
+; reading the data file (see SYS GET), reading DAT waits, a turn at a time.
 ;
 ;	LIB(CLB_GETN)
 ;	SYS(PUTS, CON, 'Width and height? ')

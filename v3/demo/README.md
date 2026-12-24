@@ -45,28 +45,27 @@ The text stays on top of the graphics. It takes about 25 seconds:
 
 The frequencies print in whole hertz. With three decimal places, 2^(−9/12) is .595 rather than .5946, so 440 times it is a fifth of a hertz out, about a hundredth of a semitone: too little to hear.
 
-## Read: one program as two jobs, taking turns at a file
+## Read: one program as two jobs, reading a file together
 
 `read.bas` reads pairs of numbers from the data file, `common.dat`, and logs each pair's area to `common.log`. Run it twice at once:
 
     RUN:REM READ.CBC READ.CBC
 
-One job reads the data file at a time, so the second job's `INPUT#` waits until the first `CLOSE`s it, then reads it from the start. Neither job has to know about the other. `JN` is each job's number, and each log entry carries it after its timestamp:
+Each job reads the whole data file, from its start and at its own pace, so neither has to know about the other. Up to four jobs read it at once, and a fifth waits until one of them `CLOSE`s it. `JN` is each job's number, and each log entry carries it after its timestamp:
 
     READ 1 STARTED
     READ 2 STARTED
     READ 1 AREA 2.621
-    ...
-    READ 1 DONE
     READ 2 AREA 2.621
     ...
+    READ 1 DONE
     READ 2 DONE
 
 and in the log, `2026-12-22T09:15:02 (2) AREA 2.621` and so on. `demo/common.dat` holds the five pairs it reads: copy it to the SD card too.
 
 ## Running them on an X16
 
-You need `CMN.PRG` (the interpreter) and the demo's `.CBC` files, from the [latest release](https://github.com/Russell-S-Harper/COMMON/releases), v3.0.5, or built as below. v3.0.1 was confirmed working on a real Commander X16, and v3.0.2's interpreter differed from it only in the text of one error message. v3.0.3 added `GET`, v3.0.4 lets one job at a time read the data file, and v3.0.5 adds `JN` and fixes writing to an existing log and reading the data file again; these haven't yet been tried on real hardware. Copy them to the SD card, then:
+You need `CMN.PRG` (the interpreter) and the demo's `.CBC` files, from the [latest release](https://github.com/Russell-S-Harper/COMMON/releases), v3.0.6, or built as below. v3.0.1 was confirmed working on a real Commander X16, and v3.0.2's interpreter differed from it only in the text of one error message. v3.0.3 added `GET`, v3.0.4 lets one job at a time read the data file, v3.0.5 adds `JN` and fixes writing to an existing log and reading the data file again, and v3.0.6 lets up to four jobs read the data file at once and adds tabs in `PRINT#` and the bell; these haven't yet been tried on real hardware. Copy them to the SD card, then:
 
     LOAD "CMN.PRG"
     RUN:REM PRIMES.CBC WATCH.CBC
@@ -104,4 +103,4 @@ On Linux, from `v3/`:
 * Keep a record of the primes in a file: add `35 OPEN 1,8` and `115 PRINT#1,"PRIME";Q` to `primes.bas`, and each prime becomes a timestamped entry in `common.log` on the SD card.
 * Change the tempo or the notes in `scales.bas`'s `PSGPLAY` string, or `PSGWAV` the voice to a triangle (`PSGWAV 0,128`).
 * Draw something else in `ovals.bas`: `LINE`, `FRAME`, `RECT` and `PSET` are there too.
-* The translator supports numeric BASIC V2: variables, integer variables and arrays, `DEF FN`, `PRINT` with `,` and `TAB(`, `INPUT`, `GET` (a key's code, or 0, without waiting), `IF`, `GOTO`, `GOSUB`, `ON`, `FOR`/`NEXT`, `READ`/`DATA`, files with `OPEN`, `PRINT#`, `INPUT#` and `CLOSE` (the log and the data file on device 8, which one job reads at a time), `SQR INT ABS SGN RND`, `SIN COS TAN ATN EXP LOG` and `^`, and the X16's graphics and PSG sound statements. By design it rejects string variables and `PEEK`, `POKE`, `SYS`, `USR` and `WAIT`, which reach outside a job's memory. Anything unsupported is an error with its line number.
+* The translator supports numeric BASIC V2: variables, integer variables and arrays, `DEF FN`, `PRINT` with `,` and `TAB(`, `INPUT`, `GET` (a key's code, or 0, without waiting), `IF`, `GOTO`, `GOSUB`, `ON`, `FOR`/`NEXT`, `READ`/`DATA`, files with `OPEN`, `PRINT#`, `INPUT#` and `CLOSE` (the log and the data file on device 8, which up to four jobs read at once; `,` in `PRINT#` writes a tab), `CHR$(7)` for a short chime, `SQR INT ABS SGN RND`, `SIN COS TAN ATN EXP LOG` and `^`, and the X16's graphics and PSG sound statements. By design it rejects string variables and `PEEK`, `POKE`, `SYS`, `USR` and `WAIT`, which reach outside a job's memory. Anything unsupported is an error with its line number.

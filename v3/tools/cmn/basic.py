@@ -12,8 +12,9 @@ PRINT (?), INPUT, IF THEN/GOTO, GOTO, GO TO, GOSUB, RETURN, ON GOTO/GOSUB,
 FOR TO STEP, NEXT, DIM, READ, DATA, RESTORE, REM, END, STOP, DEF FN; + - * /
 ^ (CLB_POW, but for .5 and whole constants from 0 to 32), comparisons, AND,
 OR and NOT on comparisons; SQR, INT, ABS, SGN, RND; SIN, COS, TAN, ATN, LOG
-and EXP from the library; CHR$, SPC and TAB in PRINT. The Commander X16's
-graphics statements SCREEN (a constant mode), PSET, LINE, FRAME, RECT, OVAL,
+and EXP from the library; CHR$, SPC and TAB in PRINT, where CHR$(7), the
+bell, is a short chime on voice 15 (CLB_BELL) that no job waits for. The
+Commander X16's graphics statements SCREEN (a constant mode), PSET, LINE, FRAME, RECT, OVAL,
 RING and CHAR (a string literal), its sound statements PSGINIT, PSGFREQ,
 PSGNOTE, PSGVOL, PSGWAV, PSGPAN, PSGPLAY and PSGCHORD (a string literal),
 and SLEEP. Two extensions share numbers between jobs: SHARE "TAG",values
@@ -26,11 +27,12 @@ ST to 0, or 64 at the end of the file with the variables unchanged. A bad
 line stops the job with ?FILE DATA ERROR. The person running the program
 chooses the files (cmn -l and -d), so OPEN's secondary address and name
 are ignored, with a warning; device 8 is the only device. OPEN is taken
-wherever it is, before translating. A PRINT#
-ending with ';' leaves its entry open for the next PRINT# to that file.
-The data file has one reader at a time: the first job to INPUT# owns it
-until it CLOSEs (SYS(END, DAT)) or ends, and another job's INPUT# waits
-until then, then reads the file from its beginning.
+wherever it is, before translating. In PRINT#, ',' writes a tab, which
+INPUT# reads as a separator, and a PRINT# ending with ';' or ',' leaves
+its entry open for the next PRINT# to that file. Each job reads the data
+file from its beginning, at its own pace, until it CLOSEs (SYS(END,
+DAT)) or ends; its next INPUT# then starts again. Up to 4 jobs read at
+once, and another job's INPUT# waits until one of them is done.
 
 JN is the job's number (SYS(JOB)): 1 for the first job named, 2 for the
 next. Like ST it can be read, not assigned; log entries carry it too.
@@ -1112,8 +1114,9 @@ class Translator:
 
     def print_file_statement(self):
         """PRINT#lf[,items]: a log entry, ended unless the items end with
-        ';'. A column means little in a timestamped entry, so ',' between
-        items and TAB( are errors."""
+        ';' or ','. A column means little in a timestamped entry, so ','
+        writes a tab, which INPUT# reads as a separator, and TAB( is an
+        error."""
         self.file_number()
         if not self.end_of_statement():
             self.expect(ord(','))
@@ -1143,8 +1146,12 @@ class Translator:
                 newline = False
                 continue
             text = self.flush_text(text, stream)
-            if stream != 'CON' and self.peek() in (ord(','), K['TAB(']):
-                self.fail("PRINT# can't move to a column: use ';' or SPC( between items")
+            if stream != 'CON' and self.peek() == K['TAB(']:
+                self.fail("PRINT# can't move to a column: use ',', ';' or SPC( between items")
+            if stream != 'CON' and self.accept(ord(',')):
+                text += '\\t'
+                newline = False
+                continue
             if self.accept(ord(',')):
                 # the next tab zone of 10 columns
                 self.lib('CLB_ZONE')
@@ -1164,8 +1171,14 @@ class Translator:
                 continue
             if self.accept(K['CHR$']):
                 self.expect(ord('('))
-                self.value(self.expression(), 0)
+                e = self.expression()
                 self.expect(ord(')'))
+                if stream == 'CON' and e.kind == N_NUM and e.value == 7 * number.SCALE:
+                    # BEL: a chime, which no job waits for
+                    self.lib('CLB_BELL')
+                    self.emit('\tBRS(CLB_BELL)\n')
+                    continue
+                self.value(e, 0)
                 self.lib('CLB_PUTC')
                 self.emit(f'\tSET(R1, {stream})\n\tBRS(CLB_PUTC)\n')
                 continue
